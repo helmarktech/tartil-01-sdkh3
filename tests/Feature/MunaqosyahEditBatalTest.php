@@ -183,6 +183,8 @@ class MunaqosyahEditBatalTest extends TestCase
             'nama' => 'Munaqosyah Kedua', 'tingkat' => 'unit',
             'tanggal_ujian' => '2026-11-25', 'semester_id' => $this->semester->id,
             'status' => 'disetujui', 'approved_by' => $this->admin->id, 'approved_at' => now(),
+            // Aturan baru: hanya ujian yang diterbitkan yang tampil di siswa
+            'is_diterbitkan' => true,
         ]);
 
         foreach ([$this->ujian, $ujianLain] as $u) {

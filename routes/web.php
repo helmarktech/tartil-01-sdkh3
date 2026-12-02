@@ -238,6 +238,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/munaqosyah/{munaqosyah}/tolak', [MunaqosyahController::class, 'adminTolak'])->name('munaqosyah.tolak');
     Route::post('/munaqosyah/{munaqosyah}/buka-pendaftaran', [MunaqosyahController::class, 'adminBukaPendaftaran'])->name('munaqosyah.buka-pendaftaran');
     Route::post('/munaqosyah/{munaqosyah}/tutup-pendaftaran', [MunaqosyahController::class, 'adminTutupPendaftaran'])->name('munaqosyah.tutup-pendaftaran');
+    Route::post('/munaqosyah/{munaqosyah}/terbitkan', [MunaqosyahController::class, 'adminToggleDiterbitkan'])->name('munaqosyah.terbitkan');
     Route::post('/munaqosyah/{munaqosyah}/daftarkan', [MunaqosyahController::class, 'adminDaftarkan'])->name('munaqosyah.daftarkan');
     Route::post('/munaqosyah/{munaqosyah}/lulus-semua', [MunaqosyahController::class, 'guruLulusSemua'])->name('munaqosyah.lulussemua');
     Route::post('/munaqosyah/{munaqosyah}/tidak-lulus-semua', [MunaqosyahController::class, 'guruTidakLulusSemua'])->name('munaqosyah.tidaklulussemua');

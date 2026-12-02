@@ -11,13 +11,14 @@ class UjianMunaqosyah extends Model
     // Status approval workflow
     protected $fillable = [
         'nama', 'tingkat', 'tanggal_ujian', 'semester_id',
-        'status', 'status_pendaftaran',
+        'status', 'status_pendaftaran', 'is_diterbitkan',
         'diajukan_oleh', 'approved_by', 'approved_at', 'catatan',
     ];
 
     protected $casts = [
         'tanggal_ujian' => 'date',
         'approved_at' => 'datetime',
+        'is_diterbitkan' => 'boolean',
     ];
 
     // ─── STATUS PENDAFTARAN ───
@@ -30,6 +31,19 @@ class UjianMunaqosyah extends Model
     public function isDibatalkan(): bool
     {
         return $this->status === self::STATUS_DIBATALKAN;
+    }
+
+    /**
+     * Hanya ujian yang diterbitkan admin yang tampil di menu munaqosyah siswa.
+     */
+    public function isDiterbitkan(): bool
+    {
+        return (bool) $this->is_diterbitkan;
+    }
+
+    public function scopeDiterbitkan($query)
+    {
+        return $query->where('is_diterbitkan', true);
     }
 
     /**

@@ -617,6 +617,19 @@ class MunaqosyahController extends Controller
         );
     }
 
+    // ==================== ADMIN: TERBITKAN / TARIK PENERBITAN ====================
+    // Hanya ujian yang diterbitkan yang tampil di menu munaqosyah siswa
+    public function adminToggleDiterbitkan(UjianMunaqosyah $munaqosyah)
+    {
+        $munaqosyah->update(['is_diterbitkan' => ! $munaqosyah->is_diterbitkan]);
+
+        $pesan = $munaqosyah->is_diterbitkan
+            ? "Ujian '{$munaqosyah->nama}' diterbitkan. Siswa sekarang bisa melihat data munaqosyah ini di akun mereka."
+            : "Penerbitan ujian '{$munaqosyah->nama}' ditarik. Data tidak lagi tampil di menu munaqosyah siswa.";
+
+        return back()->with('success', $pesan);
+    }
+
     // ==================== ADMIN: DAFTARKAN SISWA (langsung T) ====================
     public function adminDaftarkan(Request $request, UjianMunaqosyah $munaqosyah)
     {
@@ -981,24 +994,26 @@ class MunaqosyahController extends Controller
     {
         $siswa = auth('siswa')->user();
 
-        // Ujian yang dibatalkan tidak ditampilkan di riwayat & statistik siswa
-        $belumBatal = fn ($query) => $query->whereHas(
+        // Hanya ujian yang DITERBITKAN admin yang tampil di siswa;
+        // ujian yang dibatalkan tetap disembunyikan dari riwayat & statistik.
+        $tampil = fn ($query) => $query->whereHas(
             'munaqosyah',
-            fn ($m) => $m->where('status', '!=', UjianMunaqosyah::STATUS_DIBATALKAN)
+            fn ($m) => $m->where('is_diterbitkan', true)
+                ->where('status', '!=', UjianMunaqosyah::STATUS_DIBATALKAN)
         );
 
         $riwayat = MunaqosyahPendaftaran::with(['munaqosyah.semester'])
             ->where('siswa_id', $siswa->id)
-            ->where($belumBatal)
+            ->where($tampil)
             ->orderBy('created_at', 'desc')
             ->paginate(20);
 
         // Hitung statistik untuk siswa
         $statistik = [
-            'total_ikut' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($belumBatal)->count(),
-            'total_lulus' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($belumBatal)->where('status', MunaqosyahPendaftaran::STATUS_LULUS)->count(),
-            'total_tidak_lulus' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($belumBatal)->where('status', MunaqosyahPendaftaran::STATUS_TIDAK_LULUS)->count(),
-            'total_terdaftar' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($belumBatal)->where('status', MunaqosyahPendaftaran::STATUS_TERDAFTAR)->count(),
+            'total_ikut' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($tampil)->count(),
+            'total_lulus' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($tampil)->where('status', MunaqosyahPendaftaran::STATUS_LULUS)->count(),
+            'total_tidak_lulus' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($tampil)->where('status', MunaqosyahPendaftaran::STATUS_TIDAK_LULUS)->count(),
+            'total_terdaftar' => MunaqosyahPendaftaran::where('siswa_id', $siswa->id)->where($tampil)->where('status', MunaqosyahPendaftaran::STATUS_TERDAFTAR)->count(),
         ];
         $statistik['persentase_kelulusan'] = $statistik['total_ikut'] > 0
             ? round(($statistik['total_lulus'] / $statistik['total_ikut']) * 100, 1)
