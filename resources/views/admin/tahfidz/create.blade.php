@@ -20,6 +20,14 @@
                 <input type="hidden" name="semester_id" value="{{ $semester->id }}">
             @endif
 
+            <div style="margin-bottom: 14px; padding: 10px 14px; background: #E9F0E9; border-radius: 8px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; color: #5A7D5A;">
+                    <input type="checkbox" name="hafal_semua_juz" value="1" id="hafalSemuaJuz" onchange="toggleHafalSemua()">
+                    Hafal satu juz penuh (semua surat & ayat pada juz terpilih otomatis ditandai hafal)
+                </label>
+                <p style="font-size: 11px; color: var(--text-muted); margin: 4px 0 0 26px;">Input cepat 1 juz penuh tanpa memilih surat satu per satu.</p>
+            </div>
+
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                 <div class="form-group">
                     <label class="form-label" style="font-size: 13px;">Juz <span style="color:#c62828">*</span></label>
@@ -30,7 +38,7 @@
                     </select>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" id="suratGroup">
                     <label class="form-label" style="font-size: 13px;">Surat</label>
                     <select name="surat_id" class="form-input" id="suratSelect">
                         <option value="">- Pilih Surat -</option>
@@ -64,14 +72,25 @@
                         juzSelect.addEventListener('change', filterSurat);
                         filterSurat();
                     });
+
+                    // Mode "hafal semua juz": kolom surat & ayat disembunyikan
+                    function toggleHafalSemua() {
+                        const aktif = document.getElementById('hafalSemuaJuz').checked;
+                        ['suratGroup', 'ayatMulaiGroup', 'ayatSelesaiGroup'].forEach(function (id) {
+                            const el = document.getElementById(id);
+                            if (el) el.style.display = aktif ? 'none' : '';
+                        });
+                        const ayatMulai = document.querySelector('input[name="ayat_mulai"]');
+                        if (ayatMulai) ayatMulai.required = !aktif;
+                    }
                 </script>
 
-                <div class="form-group">
+                <div class="form-group" id="ayatMulaiGroup">
                     <label class="form-label" style="font-size: 13px;">Ayat Mulai <span style="color:#c62828">*</span></label>
                     <input type="number" name="ayat_mulai" class="form-input" min="1" value="1" required>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" id="ayatSelesaiGroup">
                     <label class="form-label" style="font-size: 13px;">Ayat Selesai</label>
                     <input type="number" name="ayat_selesai" class="form-input" min="1" placeholder="Opsional">
                 </div>

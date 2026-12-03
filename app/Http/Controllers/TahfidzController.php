@@ -12,6 +12,7 @@ use App\Models\Surat;
 use App\Models\TahunAjaran;
 use App\Notifications\SiswaNotifikasi;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TahfidzController extends Controller
 {
@@ -230,13 +231,19 @@ class TahfidzController extends Controller
             'kelas_id' => 'nullable|exists:kelas,id',
             'surat_id' => 'nullable|exists:surats,id',
             'juz' => 'required|integer|min:1|max:30',
-            'ayat_mulai' => 'required|integer|min:1',
+            'hafal_semua_juz' => 'nullable|boolean',
+            'ayat_mulai' => 'required_without:hafal_semua_juz|integer|min:1',
             'ayat_selesai' => 'nullable|integer|min:1|gte:ayat_mulai',
             'status' => 'required|in:baru,setengah_hafal,hafal,murajaah',
             'kualitas' => 'required|in:mumtaz,jayyid_jiddan,jayyid,naqis',
             'tanggal_hafalan' => 'required|date',
             'catatan' => 'nullable',
         ]);
+
+        // Mode cepat: seluruh surat pada juz terpilih otomatis ditandai hafal
+        if ($request->boolean('hafal_semua_juz')) {
+            return $this->simpanHafalSemuaJuz($request, Siswa::findOrFail($request->siswa_id), 'admin.tahfidz.detail-siswa');
+        }
 
         $hafalan = HafalanTahfidz::create([
             'siswa_id' => $request->siswa_id,
@@ -382,7 +389,8 @@ class TahfidzController extends Controller
             'semester_id' => 'nullable|exists:semesters,id',
             'surat_id' => 'nullable|exists:surats,id',
             'juz' => 'required|integer|min:1|max:30',
-            'ayat_mulai' => 'required|integer|min:1',
+            'hafal_semua_juz' => 'nullable|boolean',
+            'ayat_mulai' => 'required_without:hafal_semua_juz|integer|min:1',
             'ayat_selesai' => 'nullable|integer|min:1|gte:ayat_mulai',
             'status' => 'required|in:baru,setengah_hafal,hafal,murajaah',
             'kualitas' => 'required|in:mumtaz,jayyid_jiddan,jayyid,naqis',
@@ -396,6 +404,11 @@ class TahfidzController extends Controller
         // Validasi: siswa harus di kelas guru ini
         if (! $guru || $siswa->kelasTartil?->guru_id !== $guru->id) {
             return back()->with('error', 'Siswa tidak ada di kelas Anda.');
+        }
+
+        // Mode cepat: seluruh surat pada juz terpilih otomatis ditandai hafal
+        if ($request->boolean('hafal_semua_juz')) {
+            return $this->simpanHafalSemuaJuz($request, $siswa);
         }
 
         $hafalan = HafalanTahfidz::create([
@@ -426,6 +439,65 @@ class TahfidzController extends Controller
         }
 
         return back()->with('success', 'Hafalan berhasil dicatat.');
+    }
+
+    /**
+     * Mode cepat "hafal semua juz": seluruh surat pada juz terpilih dicatat
+     * hafal sekaligus (surat & rentang ayat dari mapping juz_surats).
+     * Notifikasi hanya satu ringkasan per juz, bukan per surat.
+     */
+    private function simpanHafalSemuaJuz(Request $request, Siswa $siswa, ?string $redirectRoute = null)
+    {
+        $juz = (int) $request->juz;
+        $mapping = JuzSurat::where('juz', $juz)->orderBy('ayat_mulai')->get();
+
+        if ($mapping->isEmpty()) {
+            return back()->with('error', "Mapping surat untuk Juz {$juz} tidak ditemukan. Hubungi admin untuk melengkapi data juz-surat.");
+        }
+
+        $kelasId = $request->kelas_id ?? $siswa->kelas_tartil_id;
+        $jumlah = 0;
+
+        DB::transaction(function () use ($mapping, $request, $siswa, $kelasId, $juz, &$jumlah) {
+            foreach ($mapping as $m) {
+                HafalanTahfidz::create([
+                    'siswa_id' => $siswa->id,
+                    'semester_id' => $request->semester_id,
+                    'kelas_id' => $kelasId,
+                    'surat_id' => $m->surat_id,
+                    'juz' => $juz,
+                    'ayat_mulai' => $m->ayat_mulai,
+                    'ayat_selesai' => $m->ayat_selesai,
+                    'status' => 'hafal',
+                    'kualitas' => $request->kualitas,
+                    'tanggal_hafalan' => $request->tanggal_hafalan,
+                    'catatan' => $request->catatan,
+                    'created_by' => auth()->user()?->guru?->id,
+                ]);
+                $jumlah++;
+            }
+        });
+
+        HafalanTahfidz::forgetRekapKelasCache($kelasId, $request->semester_id);
+
+        // Satu notifikasi ringkasan untuk seluruh juz (bukan per surat)
+        try {
+            $siswa->notify(new SiswaNotifikasi(
+                'hafalan',
+                'Setoran Hafalan Ditambahkan',
+                "Juz {$juz} lengkap ({$jumlah} surat) tercatat",
+                SiswaNotifikasi::urlDefault('hafalan')
+            ));
+        } catch (\Throwable $e) {
+            // Gagal kirim push tidak boleh menggagalkan pencatatan hafalan
+            report($e);
+        }
+
+        $pesan = "Hafalan Juz {$juz} lengkap berhasil dicatat: {$jumlah} surat ditandai hafal.";
+
+        return $redirectRoute
+            ? redirect()->route($redirectRoute, $siswa->id)->with('success', $pesan)
+            : back()->with('success', $pesan);
     }
 
     // Notifikasi setoran hafalan untuk siswa terkait

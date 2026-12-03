@@ -292,6 +292,14 @@
                 <input type="hidden" name="semester_id" value="{{ $semester->id }}">
             @endif
 
+            <div style="margin-bottom: 12px; padding: 10px 12px; background: #E9F0E9; border-radius: 8px;">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; font-weight: 600; color: #5A7D5A;">
+                    <input type="checkbox" name="hafal_semua_juz" value="1" id="modalHafalSemuaJuz" onchange="toggleHafalSemuaGuru()">
+                    Hafal satu juz penuh (semua surat & ayat pada juz terpilih otomatis ditandai hafal)
+                </label>
+                <p style="font-size: 11px; color: var(--text-muted); margin: 4px 0 0 26px;">Input cepat 1 juz penuh tanpa memilih surat satu per satu.</p>
+            </div>
+
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div class="form-group">
                     <label class="form-label" style="font-size: 12px;">Juz *</label>
@@ -301,7 +309,7 @@
                         @endfor
                     </select>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="modalSuratGroup">
                     <label class="form-label" style="font-size: 12px;">Surat</label>
                     <select name="surat_id" class="form-input" id="modalSuratSelect">
                         <option value="">- Pilih -</option>
@@ -310,11 +318,11 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="modalAyatMulaiGroup">
                     <label class="form-label" style="font-size: 12px;">Ayat Mulai *</label>
                     <input type="number" name="ayat_mulai" class="form-input" min="1" value="1" required>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="modalAyatSelesaiGroup">
                     <label class="form-label" style="font-size: 12px;">Ayat Selesai</label>
                     <input type="number" name="ayat_selesai" class="form-input" min="1" placeholder="Opsional">
                 </div>
@@ -390,5 +398,16 @@ document.getElementById('formModal').addEventListener('click', function(e) {
     juzSelect.addEventListener('change', filterSurat);
     filterSurat();
 })();
+
+// Mode "hafal semua juz" di modal guru: kolom surat & ayat disembunyikan
+function toggleHafalSemuaGuru() {
+    const aktif = document.getElementById('modalHafalSemuaJuz').checked;
+    ['modalSuratGroup', 'modalAyatMulaiGroup', 'modalAyatSelesaiGroup'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.style.display = aktif ? 'none' : '';
+    });
+    const ayatMulai = document.querySelector('#formModal input[name="ayat_mulai"]');
+    if (ayatMulai) ayatMulai.required = !aktif;
+}
 </script>
 @endsection
