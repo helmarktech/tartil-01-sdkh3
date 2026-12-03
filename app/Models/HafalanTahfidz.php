@@ -136,6 +136,41 @@ class HafalanTahfidz extends Model
     }
 
     /**
+     * Capaian hafalan untuk rapor PDF (poin C): setoran berstatus 'hafal'
+     * pada semester tertentu, dikelompokkan per juz.
+     * Data lama tanpa semester_id dicocokkan lewat rentang tanggal hafalan.
+     * Return: [juz => ["Nama Surat (ayat x-y)", ...]].
+     */
+    public static function capaianHafalPerJuzSemester(int $siswaId, Semester $semester): array
+    {
+        $setoran = self::where('siswa_id', $siswaId)
+            ->where('status', 'hafal')
+            ->with('surat')
+            ->where(function ($q) use ($semester) {
+                $q->where('semester_id', $semester->id)
+                    ->orWhere(function ($q2) use ($semester) {
+                        $q2->whereNull('semester_id')
+                            ->whereBetween('tanggal_hafalan', [$semester->tanggal_mulai, $semester->tanggal_selesai]);
+                    });
+            })
+            ->orderBy('juz')
+            ->orderBy('ayat_mulai')
+            ->get();
+
+        $capaian = [];
+        foreach ($setoran as $h) {
+            $namaSurat = $h->surat->nama_latin ?? '-';
+            $ayat = $h->ayat_selesai && (int) $h->ayat_selesai !== (int) $h->ayat_mulai
+                ? $h->ayat_mulai.'-'.$h->ayat_selesai
+                : (string) $h->ayat_mulai;
+            $capaian[$h->juz][] = "{$namaSurat} (ayat {$ayat})";
+        }
+        ksort($capaian);
+
+        return $capaian;
+    }
+
+    /**
      * Hitung persentase ayat yang sudah dihafal untuk semua 30 juz sekaligus.
      * Optional callback untuk memfilter hafalan yang ikut dihitung (semester/tanggal).
      * Return: [juz => persentase, ...].

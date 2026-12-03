@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Guru;
+use App\Models\HafalanTahfidz;
 use App\Models\IndikatorPenilaian;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
@@ -264,6 +265,52 @@ class PenilaianRaporInternalController extends Controller
 
         return redirect()->route('guru.penilaian-rapor.isi-nilai', [$penilaian->id, $kelasId])
             ->with('success', 'Nilai berhasil disimpan.');
+    }
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: SETTING CAPAIAN KELAS (poin C rapor)
+    // Hanya kelas yang dipilih admin yang menampilkan
+    // poin C Capaian Hafalan Siswa pada rapor PDF.
+    // ═══════════════════════════════════════════════
+    public function adminCapaianKelas()
+    {
+        $kelasList = Kelas::where('status', 'aktif')
+            ->with('guru')
+            ->orderBy('jenis')
+            ->orderBy('nama')
+            ->get();
+
+        return view('admin.penilaian-rapor-internal.capaian-kelas', compact('kelasList'));
+    }
+
+    public function adminCapaianKelasSimpan(Request $request)
+    {
+        $request->validate([
+            'kelas_ids' => 'nullable|array',
+            'kelas_ids.*' => 'exists:kelas,id',
+        ]);
+
+        $ids = $request->input('kelas_ids', []);
+
+        Kelas::query()->update(['tampil_capaian_hafalan' => false]);
+        if (! empty($ids)) {
+            Kelas::whereIn('id', $ids)->update(['tampil_capaian_hafalan' => true]);
+        }
+
+        return back()->with('success', 'Pengaturan disimpan: '.count($ids).' kelas menampilkan poin C Capaian Hafalan Siswa pada rapor.');
+    }
+
+    /**
+     * Lampirkan data capaian hafalan (poin C) ke array rekap rapor.
+     * Null jika kelas tidak dipilih admin — poin C tidak ditampilkan.
+     */
+    private function lampirkanCapaianHafalan(array $rekap, Siswa $siswa, PenilaianRaporInternal $penilaian, Kelas $kelas): array
+    {
+        $rekap['capaian_hafalan'] = $kelas->tampil_capaian_hafalan
+            ? HafalanTahfidz::capaianHafalPerJuzSemester($siswa->id, $penilaian->semester)
+            : null;
+
+        return $rekap;
     }
 
     // ═══════════════════════════════════════════════
@@ -871,7 +918,7 @@ class PenilaianRaporInternalController extends Controller
         }
 
         $kop = KopSuratRapor::untukSemester($penilaian->semester_id);
-        $rekap = $this->hitungR2Siswa($siswa, $penilaian, $kelas);
+        $rekap = $this->lampirkanCapaianHafalan($this->hitungR2Siswa($siswa, $penilaian, $kelas), $siswa, $penilaian, $kelas);
 
         $pdf = Pdf::loadView('pdf.rapor-tartil', compact('siswa', 'penilaian', 'kelas', 'kop', 'rekap'))
             ->setPaper('A4', 'portrait');
@@ -908,7 +955,7 @@ class PenilaianRaporInternalController extends Controller
         foreach ($kelas->siswas as $siswa) {
             $rekapSemuaSiswa[$siswa->id] = [
                 'siswa' => $siswa,
-                'rekap' => $this->hitungR2Siswa($siswa, $penilaian, $kelas),
+                'rekap' => $this->lampirkanCapaianHafalan($this->hitungR2Siswa($siswa, $penilaian, $kelas), $siswa, $penilaian, $kelas),
             ];
         }
 
@@ -952,7 +999,7 @@ class PenilaianRaporInternalController extends Controller
             if ($kelasTartil) {
                 $rekapSemuaSiswa[$siswa->id] = [
                     'siswa' => $siswa,
-                    'rekap' => $this->hitungR2Siswa($siswa, $penilaian, $kelasTartil),
+                    'rekap' => $this->lampirkanCapaianHafalan($this->hitungR2Siswa($siswa, $penilaian, $kelasTartil), $siswa, $penilaian, $kelasTartil),
                     'kelasTartil' => $kelasTartil,
                 ];
             }

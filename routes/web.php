@@ -255,6 +255,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/penilaian-rapor-internal-import', [PenilaianRaporInternalController::class, 'adminImportNilai'])->name('penilaian-rapor-internal.import');
     Route::get('/penilaian-rapor-internal/{penilaian}/kelas/{kelas}/import-nilai/template', [PenilaianRaporInternalController::class, 'adminTemplateImportNilai'])->name('penilaian-rapor-internal.import.template');
     Route::post('/penilaian-rapor-internal/{penilaian}/kelas/{kelas}/import-nilai', [PenilaianRaporInternalController::class, 'adminProsesImportNilai'])->name('penilaian-rapor-internal.import.proses');
+    // Setting kelas yang menampilkan poin C Capaian Hafalan pada rapor PDF
+    Route::get('/penilaian-rapor-internal-capaian-kelas', [PenilaianRaporInternalController::class, 'adminCapaianKelas'])->name('penilaian-rapor-internal.capaian-kelas');
+    Route::post('/penilaian-rapor-internal-capaian-kelas', [PenilaianRaporInternalController::class, 'adminCapaianKelasSimpan'])->name('penilaian-rapor-internal.capaian-kelas.simpan');
 
     // ===== DOKUMENTASI TASMI' (admin kelola, semua peran bisa lihat/like/komentar) =====
     Route::get('/tasmi', [TasmiController::class, 'adminIndex'])->name('tasmi.index');

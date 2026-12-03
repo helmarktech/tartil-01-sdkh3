@@ -15,11 +15,13 @@ class Kelas extends Model
     protected $fillable = [
         'nama', 'jenis', 'mata_pelajaran', 'deskripsi',
         'guru_id', 'status', 'tanggal_dibuat', 'tanggal_dimulai',
+        'tampil_capaian_hafalan',
     ];
 
     protected $casts = [
         'tanggal_dibuat' => 'date',
         'tanggal_dimulai' => 'date',
+        'tampil_capaian_hafalan' => 'boolean',
     ];
 
     public function guru()

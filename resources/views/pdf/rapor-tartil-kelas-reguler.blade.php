@@ -186,6 +186,33 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
     </tr>
 </table>
 
+{{-- Section C: Capaian Hafalan (hanya kelas yang dipilih admin) --}}
+@if(isset($rekap['capaian_hafalan']) && $rekap['capaian_hafalan'] !== null)
+<div class="section-title">C. Capaian Hafalan Siswa</div>
+@if(count($rekap['capaian_hafalan']) > 0)
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 12%;" class="tc">Juz</th>
+            <th>Setoran Hafal pada Semester Ini (Surat & Ayat)</th>
+            <th style="width: 16%;" class="tc">Jumlah Setoran</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach($rekap['capaian_hafalan'] as $juz => $setoranList)
+        <tr>
+            <td class="tc" style="font-weight: 700;">Juz {{ $juz }}</td>
+            <td>{!! implode('<br>', array_map('e', $setoranList)) !!}</td>
+            <td class="tc">{{ count($setoranList) }}</td>
+        </tr>
+        @endforeach
+    </tbody>
+</table>
+@else
+<div style="font-size: 9px; color: #777; font-style: italic; margin-bottom: 6px;">Belum ada setoran hafal pada semester ini.</div>
+@endif
+@endif
+
 {{-- Predikat --}}
 <div class="predikat">
     <div class="pl">Predikat Akhir</div>
