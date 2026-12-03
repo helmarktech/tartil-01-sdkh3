@@ -131,13 +131,6 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
         <td class="label">Tanggal Cetak</td>
         <td class="value">: {{ $kop->tanggal_cetak?->format('d/m/Y') ?? date('d/m/Y') }}</td>
     </tr>
-    @if($rekap['is_mutasi'])
-    <tr>
-        <td colspan="4" style="background: #FFF8E1; color: #856404; font-size: 8px; padding: 2px 4px; text-align: center;">
-            Siswa mutasi masuk — Jurnal dihitung sejak {{ $rekap['tanggal_masuk_kelas_tartil']?->format('d/m/Y') ?? '-' }}
-        </td>
-    </tr>
-    @endif
 </table>
 
 {{-- Section A --}}
