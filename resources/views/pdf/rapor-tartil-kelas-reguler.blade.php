@@ -155,11 +155,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
             </td>
             <td class="tc">
                 @if($nilaiData['nilai'] !== null)
-                    @if($nilaiData['nilai'] >= 85)<span class="badge bb">Amat Baik</span>
-                    @elseif($nilaiData['nilai'] >= 70)<span class="badge bb">Baik</span>
-                    @elseif($nilaiData['nilai'] >= 60)<span class="badge bc">Cukup</span>
-                    @else<span class="badge bk">Perlu Bimbingan</span>
-                    @endif
+                    <span class="badge {{ \App\Models\PenilaianRaporNilai::predikatBadge($nilaiData['nilai']) }}">{{ \App\Models\PenilaianRaporNilai::predikat($nilaiData['nilai']) }}</span>
                 @else<span style="color:#aaa">-</span>@endif
             </td>
         </tr>
@@ -218,11 +214,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
 <div class="predikat">
     <div class="pl">Predikat Akhir</div>
     <div class="pv">
-        @if($rekap['r2_akhir'] >= 85) Amat Baik
-        @elseif($rekap['r2_akhir'] >= 70) Baik
-        @elseif($rekap['r2_akhir'] >= 60) Cukup
-        @else Perlu Bimbingan
-        @endif
+        {{ \App\Models\PenilaianRaporNilai::predikat($rekap['r2_akhir']) }}
     </div>
 </div>
 

@@ -410,6 +410,8 @@ Saat semester ditutup, sistem dapat membuat snapshot di tabel berikut (data asli
 ### 8.3 Nilai Rapor (R2)
 
 - **Nilai rapor (`r2_akhir`) MURNI dari Penilaian Rapor Internal** (`r2_penilaian` = rata-rata nilai indikator). Nilai B/C/K jurnal harian **tidak lagi masuk** penilaian rapor (per keputusan klien).
+- **Predikat rapor** (seragam di semua template PDF + `RaporController`): helper `PenilaianRaporNilai::predikat()` dan `predikatBadge()` — skala 0–100 dari formula 0–10: ≤77 BELUM TERCAPAI, ≤82 CUKUP BAIK, ≤87 BAIK, ≤92 SANGAT BAIK, >92 ISTIMEWA.
+- **KKM kenaikan jenjang = 80**: kotak keputusan rapor — `r2_akhir` ≥ 80 "berhak melanjutkan ke jenjang berikutnya", < 80 "tetap di jenjang yang sama untuk pemantapan".
 - `r2_harian` tetap dihitung dan disimpan di `rekap_r2_akhirs`, tetapi hanya sebagai **info rekap mengaji harian** di tampilan — bukan komponen nilai rapor.
 - Dihitung via command `r2:precalculate` dan disimpan di `rekap_r2_akhirs`.
 - Snapshot semester ditutup yang masih memakai rumus lama (50:50) dapat dihitung ulang retroaktif via `php artisan r2:recalc-rapor-murni` (set `r2_akhir = r2_penilaian`).

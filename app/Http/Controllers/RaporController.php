@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Siswa;
 use App\Models\Kelas;
-use App\Models\Semester;
 use App\Models\KopSuratRapor;
+use App\Models\PenilaianRaporNilai;
 use App\Models\RekapR2Akhir;
+use App\Models\Semester;
+use App\Models\Siswa;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
 
 class RaporController extends Controller
 {
@@ -52,12 +53,8 @@ class RaporController extends Controller
 
     private function predikatR2($nilai)
     {
-        return match(true) {
-            $nilai >= 85 => 'A — Sangat Baik',
-            $nilai >= 70 => 'B — Baik',
-            $nilai >= 60 => 'C — Cukup',
-            default => 'D — Perlu Bimbingan',
-        };
+        // Skala predikat seragam dengan rapor PDF internal
+        return PenilaianRaporNilai::predikat($nilai);
     }
 
     /**
@@ -68,17 +65,17 @@ class RaporController extends Controller
     {
         $siswa = auth('siswa')->user();
 
-        if (!$siswa || !$siswa->kelas_tartil_id) {
+        if (! $siswa || ! $siswa->kelas_tartil_id) {
             return redirect()->route('siswa.dashboard')->with('error', 'Anda belum terdaftar di kelas tartil.');
         }
 
         $semesterId = $request->get('semester_id');
-        if (!$semesterId) {
+        if (! $semesterId) {
             return redirect()->route('siswa.nilai')->with('error', 'Pilih semester terlebih dahulu.');
         }
 
         $semester = Semester::find($semesterId);
-        if (!$semester) {
+        if (! $semester) {
             return redirect()->route('siswa.nilai')->with('error', 'Semester tidak ditemukan.');
         }
 
@@ -89,7 +86,7 @@ class RaporController extends Controller
         }
 
         $kelas = Kelas::with('guru')->find($siswa->kelas_tartil_id);
-        if (!$kelas) {
+        if (! $kelas) {
             return redirect()->route('siswa.nilai')->with('error', 'Data kelas tartil tidak ditemukan.');
         }
 
@@ -99,7 +96,7 @@ class RaporController extends Controller
         $pdf = Pdf::loadView('pdf.rapor-siswa', compact('siswa', 'kelas', 'semester', 'rapor', 'kop'))
             ->setPaper('A4', 'portrait');
         $filename = "Rapor_{$siswa->nis}_{$semester->tahun_ajaran}_{$semester->jenis}.pdf";
+
         return $pdf->stream($filename);
     }
-
 }
