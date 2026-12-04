@@ -136,10 +136,14 @@ class HafalanTahfidz extends Model
     }
 
     /**
-     * Capaian hafalan untuk rapor PDF (poin C): setoran berstatus 'hafal'
-     * pada semester tertentu, dikelompokkan per juz.
+     * Capaian hafalan untuk rapor PDF (poin C), diagregasi PER SURAT
+     * (bukan per setoran) dari setoran berstatus 'hafal' pada semester rapor:
+     * - Setoran berulang pada surat yang sama digabung cakupan ayatnya.
+     * - Surat dengan seluruh ayat hafal ditandai 'tuntas'.
+     * - Juz dengan seluruh surat & ayat pada mapping hafal ditandai
+     *   'tuntas' (rapor menampilkan "Juz X tuntas menghafal").
      * Data lama tanpa semester_id dicocokkan lewat rentang tanggal hafalan.
-     * Return: [juz => ["Nama Surat (ayat x-y)", ...]].
+     * Return: [juz => ['tuntas' => bool, 'surats' => [{nama, tuntas, ayat}]]].
      */
     public static function capaianHafalPerJuzSemester(int $siswaId, Semester $semester): array
     {
@@ -157,17 +161,100 @@ class HafalanTahfidz extends Model
             ->orderBy('ayat_mulai')
             ->get();
 
-        $capaian = [];
+        // Gabungkan cakupan ayat per juz → per surat
+        $perJuz = [];
         foreach ($setoran as $h) {
-            $namaSurat = $h->surat->nama_latin ?? '-';
-            $ayat = $h->ayat_selesai && (int) $h->ayat_selesai !== (int) $h->ayat_mulai
-                ? $h->ayat_mulai.'-'.$h->ayat_selesai
-                : (string) $h->ayat_mulai;
-            $capaian[$h->juz][] = "{$namaSurat} (ayat {$ayat})";
+            if (! $h->surat_id || ! $h->surat) {
+                continue;
+            }
+            $info = $perJuz[$h->juz][$h->surat_id] ?? [
+                'nama' => $h->surat->nama_latin,
+                'jumlah_ayat' => $h->surat->jumlah_ayat,
+                'ayat' => [],
+            ];
+            $selesai = $h->ayat_selesai ?? $h->ayat_mulai;
+            for ($a = $h->ayat_mulai; $a <= $selesai; $a++) {
+                $info['ayat'][$a] = true;
+            }
+            $perJuz[$h->juz][$h->surat_id] = $info;
+        }
+
+        if (empty($perJuz)) {
+            return [];
+        }
+
+        $mappingPerJuz = JuzSurat::whereIn('juz', array_keys($perJuz))->get()->groupBy('juz');
+
+        $capaian = [];
+        foreach ($perJuz as $juz => $surats) {
+            // Juz tuntas = seluruh surat & ayat pada mapping juz tercakup hafal
+            $tuntasJuz = true;
+            $mapping = $mappingPerJuz->get($juz, collect());
+            if ($mapping->isEmpty()) {
+                $tuntasJuz = false;
+            }
+            foreach ($mapping as $m) {
+                $set = $surats[$m->surat_id]['ayat'] ?? [];
+                for ($a = $m->ayat_mulai; $a <= $m->ayat_selesai; $a++) {
+                    if (! isset($set[$a])) {
+                        $tuntasJuz = false;
+                        break;
+                    }
+                }
+                if (! $tuntasJuz) {
+                    break;
+                }
+            }
+
+            $suratList = [];
+            foreach ($surats as $info) {
+                $tuntasSurat = $info['jumlah_ayat'] > 0 && count($info['ayat']) >= $info['jumlah_ayat'];
+                $suratList[] = [
+                    'nama' => $info['nama'],
+                    'tuntas' => $tuntasSurat,
+                    'ayat' => $tuntasSurat ? 'Tuntas' : self::rentangAyat($info['ayat']),
+                ];
+            }
+
+            $capaian[$juz] = [
+                'tuntas' => $tuntasJuz,
+                'surats' => $suratList,
+            ];
         }
         ksort($capaian);
 
         return $capaian;
+    }
+
+    /**
+     * Ringkas himpunan ayat menjadi rentang: [1,2,3,7,8] → "1-3, 7-8".
+     */
+    private static function rentangAyat(array $set): string
+    {
+        $ayat = array_keys($set);
+        sort($ayat);
+
+        $ranges = [];
+        $start = $prev = null;
+        foreach ($ayat as $a) {
+            if ($start === null) {
+                $start = $prev = $a;
+
+                continue;
+            }
+            if ($a === $prev + 1) {
+                $prev = $a;
+
+                continue;
+            }
+            $ranges[] = $start === $prev ? (string) $start : "{$start}-{$prev}";
+            $start = $prev = $a;
+        }
+        if ($start !== null) {
+            $ranges[] = $start === $prev ? (string) $start : "{$start}-{$prev}";
+        }
+
+        return implode(', ', $ranges);
     }
 
     /**

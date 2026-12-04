@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\GuruTartil;
 use App\Models\HafalanTahfidz;
+use App\Models\JuzSurat;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
 use App\Models\KopSuratRapor;
@@ -168,26 +169,83 @@ class CapaianHafalanRaporTest extends TestCase
         $capaian = HafalanTahfidz::capaianHafalPerJuzSemester($this->siswa->id, $this->semester);
 
         $this->assertSame([1, 2, 30], array_keys($capaian));
-        $this->assertCount(2, $capaian[30]);
-        $this->assertSame("An-Naba' (ayat 1-20)", $capaian[30][0]);
-        $this->assertSame("An-Nazi'at (ayat 1-20)", $capaian[30][1]);
-        $this->assertSame('Al-Fatihah (ayat 1-7)', $capaian[1][0]);
+        $this->assertCount(2, $capaian[30]['surats']);
+        $this->assertFalse($capaian[30]['tuntas']); // baru sebagian ayat
+        $this->assertSame("An-Naba'", $capaian[30]['surats'][0]['nama']);
+        $this->assertFalse($capaian[30]['surats'][0]['tuntas']);
+        $this->assertSame('1-20', $capaian[30]['surats'][0]['ayat']);
+        // Al-Fatihah 1-7 = seluruh ayat → surat tuntas
+        $this->assertTrue($capaian[1]['surats'][0]['tuntas']);
+        $this->assertSame('Tuntas', $capaian[1]['surats'][0]['ayat']);
         $this->assertArrayNotHasKey(29, $capaian);
         $this->assertArrayNotHasKey(28, $capaian);
+    }
+
+    public function test_setoran_berulang_surat_sama_digabung_dan_juz_tuntas(): void
+    {
+        // Mapping juz 30: 2 surat lengkap
+        JuzSurat::create(['juz' => 30, 'surat_id' => $this->suratNaba->id, 'ayat_mulai' => 1, 'ayat_selesai' => 40, 'total_ayat' => 40]);
+        JuzSurat::create(['juz' => 30, 'surat_id' => $this->suratNaziat->id, 'ayat_mulai' => 1, 'ayat_selesai' => 46, 'total_ayat' => 46]);
+
+        // An-Naba' disetor dua kali (1-20 dan 21-40) → digabung jadi satu surat tuntas
+        $this->setoran(['surat_id' => $this->suratNaba->id, 'ayat_mulai' => 1, 'ayat_selesai' => 20]);
+        $this->setoran(['surat_id' => $this->suratNaba->id, 'ayat_mulai' => 21, 'ayat_selesai' => 40]);
+        // An-Nazi'at lengkap sekali setor
+        $this->setoran(['surat_id' => $this->suratNaziat->id, 'ayat_mulai' => 1, 'ayat_selesai' => 46]);
+
+        $capaian = HafalanTahfidz::capaianHafalPerJuzSemester($this->siswa->id, $this->semester);
+
+        // Hanya satu entri per surat (bukan per setoran)
+        $this->assertCount(2, $capaian[30]['surats']);
+        $this->assertTrue($capaian[30]['surats'][0]['tuntas']);
+        $this->assertTrue($capaian[30]['surats'][1]['tuntas']);
+
+        // Seluruh surat & ayat juz 30 hafal → juz tuntas
+        $this->assertTrue($capaian[30]['tuntas']);
+
+        // Rapor menampilkan "Tuntas menghafal" untuk juz tersebut
+        $html = $this->renderRapor($capaian);
+        $this->assertStringContainsString('Tuntas menghafal', $html);
+        $this->assertStringContainsString('Juz 30', $html);
+    }
+
+    public function test_juz_belum_tuntas_bila_masih_ada_ayat_tersisa(): void
+    {
+        JuzSurat::create(['juz' => 30, 'surat_id' => $this->suratNaba->id, 'ayat_mulai' => 1, 'ayat_selesai' => 40, 'total_ayat' => 40]);
+
+        // Hanya 20 dari 40 ayat → belum tuntas
+        $this->setoran(['surat_id' => $this->suratNaba->id, 'ayat_mulai' => 1, 'ayat_selesai' => 20]);
+
+        $capaian = HafalanTahfidz::capaianHafalPerJuzSemester($this->siswa->id, $this->semester);
+
+        $this->assertFalse($capaian[30]['tuntas']);
+        $this->assertFalse($capaian[30]['surats'][0]['tuntas']);
     }
 
     // ==================== TAMPILAN RAPOR ====================
 
     public function test_rapor_menampilkan_poin_c_per_juz_untuk_kelas_terpilih(): void
     {
-        $html = $this->renderRapor([30 => ["An-Naba' (ayat 1-20)", "An-Nazi'at (ayat 1-46)"], 1 => ['Al-Fatihah (ayat 1-7)']]);
+        $html = $this->renderRapor([
+            30 => [
+                'tuntas' => false,
+                'surats' => [
+                    ['nama' => "An-Naba'", 'tuntas' => false, 'ayat' => '1-20'],
+                    ['nama' => "An-Nazi'at", 'tuntas' => true, 'ayat' => 'Tuntas'],
+                ],
+            ],
+            1 => [
+                'tuntas' => true,
+                'surats' => [],
+            ],
+        ]);
 
         $this->assertStringContainsString('C. Capaian Hafalan Siswa', $html);
         $this->assertStringContainsString('Juz 30', $html);
         $this->assertStringContainsString('Juz 1', $html);
-        // Teks setoran di-escape Blade (apostrof → &#039;)
-        $this->assertStringContainsString('An-Naba&#039; (ayat 1-20)', $html);
-        $this->assertStringContainsString('2</td>', $html); // jumlah setoran juz 30
+        $this->assertStringContainsString('ayat 1-20', $html);
+        $this->assertStringContainsString('Tuntas menghafal', $html);
+        $this->assertStringContainsString('2 surat', $html); // keterangan juz 30
     }
 
     public function test_rapor_tanpa_poin_c_jika_kelas_tidak_dipilih(): void

@@ -187,16 +187,24 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
     <thead>
         <tr>
             <th style="width: 12%;" class="tc">Juz</th>
-            <th>Setoran Hafal pada Semester Ini (Surat & Ayat)</th>
-            <th style="width: 16%;" class="tc">Jumlah Setoran</th>
+            <th>Capaian per Surat (Setoran Hafal Semester Ini)</th>
+            <th style="width: 16%;" class="tc">Keterangan</th>
         </tr>
     </thead>
     <tbody>
-        @foreach($rekap['capaian_hafalan'] as $juz => $setoranList)
+        @foreach($rekap['capaian_hafalan'] as $juz => $data)
         <tr>
             <td class="tc" style="font-weight: 700;">Juz {{ $juz }}</td>
-            <td>{!! implode('<br>', array_map('e', $setoranList)) !!}</td>
-            <td class="tc">{{ count($setoranList) }}</td>
+            <td>
+                @if($data['tuntas'])
+                    <strong>Tuntas menghafal</strong> — seluruh surat & ayat pada juz ini telah hafal.
+                @else
+                    @foreach($data['surats'] as $s)
+                        {{ $s['nama'] }} — {{ $s['tuntas'] ? 'Tuntas' : 'ayat '.$s['ayat'] }}@if(!$loop->last)<br>@endif
+                    @endforeach
+                @endif
+            </td>
+            <td class="tc">{{ $data['tuntas'] ? 'Tuntas' : count($data['surats']).' surat' }}</td>
         </tr>
         @endforeach
     </tbody>
