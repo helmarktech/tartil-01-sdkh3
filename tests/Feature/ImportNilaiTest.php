@@ -409,6 +409,27 @@ class ImportNilaiTest extends TestCase
             ->assertSee('Indikator 9');
     }
 
+    public function test_import_rapor_melewati_baris_id_kosong_tanpa_error(): void
+    {
+        // Regresi dari laporan user: baris sisa di bawah data siswa dengan ID
+        // kosong tapi ada isi di kolom lain sempat dilaporkan sebagai error.
+        $file = $this->buatFileExcel([
+            ['TEMPLATE IMPORT NILAI RAPOR TARTIL'],
+            ['Penilaian Test - Kelas Tartil A'],
+            ['Petunjuk'],
+            ['ID Siswa', 'NIS', 'Nama Siswa', 'Tajwid (ID:'.$this->indikator1->id.')', 'Kelancaran (ID:'.$this->indikator2->id.')'],
+            [$this->siswaA->id, '2526001', 'Siswa A', 80, 90],
+            [null, null, null, 99, 99], // baris sisa: ID kosong, ada isi kolom lain
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('admin.penilaian-rapor-internal.import.proses', [$this->penilaian, $this->kelas]), ['file' => $file])
+            ->assertSessionHas('import_errors', fn ($errors) => count($errors) === 0);
+
+        // Hanya nilai siswa A yang tersimpan; baris sisa tidak menghasilkan apa pun
+        $this->assertDatabaseCount('penilaian_rapor_nilais', 2);
+    }
+
     public function test_import_rapor_menolak_file_bukan_template(): void
     {
         $file = $this->buatFileExcel([

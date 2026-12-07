@@ -444,6 +444,10 @@ class MunaqosyahController extends Controller
                 }
 
                 $id = trim((string) ($row[0] ?? ''));
+                // Baris sisa di bawah data (ID kosong) bukan baris data — lewati tanpa error
+                if ($id === '') {
+                    continue;
+                }
                 if (! ctype_digit($id) || ! $pendaftarans->has((int) $id)) {
                     $errors[] = "Baris {$baris}: ID Pendaftaran '{$id}' tidak ditemukan pada ujian ini.";
 
