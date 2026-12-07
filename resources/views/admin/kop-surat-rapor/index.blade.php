@@ -318,9 +318,10 @@
     // Kalau ada success message, force reload preview images
     @if(session('success'))
     document.querySelectorAll('.card-tartil img').forEach(function(img) {
-        // Force re-render dengan tambahkan hash
+        // Cache-buster hanya untuk URL http(s) biasa — data URI base64
+        // tidak boleh ditambahi query string (memicu ERR_INVALID_URL)
         var src = img.getAttribute('src');
-        if (src && src.indexOf('?') === -1) {
+        if (src && src.indexOf('data:') !== 0 && src.indexOf('?') === -1) {
             img.setAttribute('src', src + '?v={{ time() }}');
         }
     });

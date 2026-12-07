@@ -208,6 +208,16 @@ class KopSuratRaporTest extends TestCase
         $this->assertStringContainsString('Ust. Test', $html);
     }
 
+    public function test_script_preview_kop_tidak_menambahkan_query_pada_data_uri(): void
+    {
+        // Regresi: cache-buster ?v=... pada data URI base64 memicu ERR_INVALID_URL
+        $this->actingAs($this->admin)
+            ->withSession(['success' => 'Tersimpan'])
+            ->get(route('admin.kop-surat-rapor.index'))
+            ->assertOk()
+            ->assertSee("indexOf('data:') !== 0", false);
+    }
+
     private function buatSiswaKelasSemester(): array
     {
         TahunAjaran::create([
