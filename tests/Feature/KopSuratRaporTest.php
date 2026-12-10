@@ -10,6 +10,7 @@ use App\Models\Semester;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -216,6 +217,62 @@ class KopSuratRaporTest extends TestCase
             ->get(route('admin.kop-surat-rapor.index'))
             ->assertOk()
             ->assertSee("indexOf('data:') !== 0", false);
+    }
+
+    public function test_rapor_kelas_pdf_embed_gambar_kop_sebagai_base64(): void
+    {
+        [$siswa, $kelas, $semester] = $this->buatSiswaKelasSemester();
+
+        // Tulis file gambar 1x1 PNG asli ke storage
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+        $dir = storage_path('app/public/kop-surat');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0777, true);
+        }
+        foreach (['test-kiri.png', 'test-kanan.png', 'test-stempel.png', 'test-ttd.png'] as $f) {
+            file_put_contents($dir.'/'.$f, $png);
+        }
+
+        try {
+            $kop = KopSuratRapor::nullSafe();
+            $kop->logo_path = 'kop-surat/test-kiri.png';
+            $kop->logo_kanan_path = 'kop-surat/test-kanan.png';
+            $kop->stempel_path = 'kop-surat/test-stempel.png';
+            $kop->ttd_path = 'kop-surat/test-ttd.png';
+
+            $penilaian = (object) ['semester' => $semester];
+            $rekap = [
+                'is_mutasi' => false,
+                'tanggal_masuk_kelas_tartil' => null,
+                'nilai_per_indikator' => [],
+                'r2_harian' => 0,
+                'r2_penilaian' => 80,
+                'r2_akhir' => 80,
+                'capaian_hafalan' => null,
+            ];
+            $rekapSemuaSiswa = [$siswa->id => ['siswa' => $siswa, 'rekap' => $rekap, 'kelasTartil' => $kelas]];
+            $kelasReguler = KelasReguler::first();
+
+            foreach (['pdf.rapor-tartil-kelas', 'pdf.rapor-tartil-kelas-reguler'] as $viewName) {
+                $html = view($viewName, compact('kelas', 'kelasReguler', 'penilaian', 'kop', 'rekapSemuaSiswa'))->render();
+
+                // Regresi: gambar kop TIDAK boleh dirender sebagai path file absolut.
+                // dompdf mengubah path absolut menjadi URI file:// yang ditolak Imagick
+                // di production (error blob.c/OpenBlob). Wajib base64 data URI.
+                $this->assertStringNotContainsString('app/public', $html, $viewName.' masih memakai path file');
+                $this->assertSame(4, substr_count($html, 'data:image/png;base64,'), $viewName.' tidak meng-embed 4 gambar base64');
+            }
+
+            // Pastikan PDF benar-benar tergenerate tanpa error (render dompdf penuh)
+            $pdf = Pdf::loadView('pdf.rapor-tartil-kelas', [
+                'kelas' => $kelas, 'penilaian' => $penilaian, 'kop' => $kop, 'rekapSemuaSiswa' => $rekapSemuaSiswa,
+            ]);
+            $this->assertStringStartsWith('%PDF', $pdf->output());
+        } finally {
+            foreach (['test-kiri.png', 'test-kanan.png', 'test-stempel.png', 'test-ttd.png'] as $f) {
+                @unlink($dir.'/'.$f);
+            }
+        }
     }
 
     private function buatSiswaKelasSemester(): array

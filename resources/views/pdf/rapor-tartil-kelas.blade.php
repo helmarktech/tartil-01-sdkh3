@@ -79,9 +79,8 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
 <table class="kop-table">
     <tr>
         <td style="width: 64px;">
-            @if($kop->logo_dompdf)
-            <img src="{{ $kop->logo_dompdf }}" class="kop-logo">
-            @elseif($kop->logo_base64)
+            {{-- Selalu base64 data URI: path absolut diubah dompdf menjadi file:// URI yang ditolak Imagick di production --}}
+            @if($kop->logo_base64)
             <img src="{{ $kop->logo_base64 }}" class="kop-logo">
             @else
             <div class="kop-logo-box">No Logo</div>
@@ -96,9 +95,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
             @endif
         </td>
         <td style="width: 64px; text-align: right;">
-            @if($kop->logo_kanan_dompdf)
-            <img src="{{ $kop->logo_kanan_dompdf }}" class="kop-logo">
-            @elseif($kop->logo_kanan_base64)
+            @if($kop->logo_kanan_base64)
             <img src="{{ $kop->logo_kanan_base64 }}" class="kop-logo">
             @endif
         </td>
@@ -236,15 +233,11 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
             <div class="ttd-nama">({{ $kelas->guru->nama ?? '........................' }})</div>
         </td>
         <td style="position: relative;">
-            @if($kop->stempel_dompdf)
-            <img src="{{ $kop->stempel_dompdf }}" style="position: absolute; top: -10px; right: 10px; height: 70px; width: auto; opacity: 0.7; z-index: 1;">
-            @elseif($kop->stempel_base64)
+            @if($kop->stempel_base64)
             <img src="{{ $kop->stempel_base64 }}" style="position: absolute; top: -10px; right: 10px; height: 70px; width: auto; opacity: 0.7; z-index: 1;">
             @endif
             <div class="ttd-jabatan">Kepala Sekolah<br>{{ $kop->nama_sekolah ?? '' }}</div>
-            @if($kop->ttd_dompdf)
-            <img src="{{ $kop->ttd_dompdf }}" style="height: 35px; width: auto; margin: 2px 0;">
-            @elseif($kop->ttd_base64)
+            @if($kop->ttd_base64)
             <img src="{{ $kop->ttd_base64 }}" style="height: 35px; width: auto; margin: 2px 0;">
             @else
             <div style="height: 20px;"></div>
