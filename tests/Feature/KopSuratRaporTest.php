@@ -140,8 +140,8 @@ class KopSuratRaporTest extends TestCase
         // Spasi antara "dinyatakan" dan teks tebal kesimpulan terjaga
         $this->assertStringContainsString('dinyatakan <strong>tetap', $html);
 
-        // Kalimat pembuka kesimpulan: penilaian harian & munaqosyah + nama semester
-        $this->assertStringContainsString('Berdasarkan hasil penilaian harian dan munaqosyah pada semester '.$semester->nama, $html);
+        // Kalimat pembuka kesimpulan: penilaian harian & munaqosyah + label semester bahasa Indonesia
+        $this->assertStringContainsString('Berdasarkan hasil penilaian harian dan munaqosyah pada semester '.$semester->label_kalimat, $html);
         $this->assertStringNotContainsString('Berdasarkan hasil evaluasi rapor', $html);
 
         // Lulus: lanjut ke jenjang berikutnya
@@ -273,6 +273,15 @@ class KopSuratRaporTest extends TestCase
                 @unlink($dir.'/'.$f);
             }
         }
+    }
+
+    public function test_label_kalimat_semester_memakai_bahasa_indonesia(): void
+    {
+        $ganjil = new Semester(['tahun_ajaran' => '2026/2027', 'jenis' => 'ganjil']);
+        $genap = new Semester(['tahun_ajaran' => '2026/2027', 'jenis' => 'genap']);
+
+        $this->assertSame('ganjil TA 2026/2027', $ganjil->label_kalimat);
+        $this->assertSame('genap TA 2026/2027', $genap->label_kalimat);
     }
 
     private function buatSiswaKelasSemester(): array

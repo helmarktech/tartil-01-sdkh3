@@ -30,6 +30,15 @@ class Semester extends Model
         return "TA {$this->tahun_ajaran} - {$jenisLabel}";
     }
 
+    /**
+     * Label bahasa Indonesia untuk dipakai di dalam kalimat,
+     * mis. "ganjil TA 2026/2027" → "pada semester ganjil TA 2026/2027".
+     */
+    public function getLabelKalimatAttribute(): string
+    {
+        return "{$this->jenis} TA {$this->tahun_ajaran}";
+    }
+
     public function getIsDitutupAttribute(): bool
     {
         return $this->status === 'ditutup';
