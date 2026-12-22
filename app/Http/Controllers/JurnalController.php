@@ -17,8 +17,10 @@ use App\Models\Surat;
 use App\Notifications\SiswaNotifikasi;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class JurnalController extends Controller
@@ -410,114 +412,17 @@ class JurnalController extends Controller
                 $month = now()->month;
             }
 
-            // ── 3. Query jurnal ──
-            // Jika ada filter semester_id, gunakan itu. Jika tidak, ambil semua jurnal di bulan/kelas
-            $jurnalQuery = JurnalHarian::where('kelas_id', $kelasId)
-                ->whereYear('tanggal', $year)
-                ->whereMonth('tanggal', $month)
-                ->whereNotNull('penilaian')
-                ->select('tanggal', 'siswa_id', 'penilaian', 'semester_id')
-                ->orderBy('tanggal');
-
             if ($semesterId) {
-                $jurnalQuery->where('semester_id', $semesterId);
                 $semesterFilter = Semester::find($semesterId);
             }
-            $jurnals = $jurnalQuery->get();
 
-            // ── 4. Ambil siswa — LONG TERM STRATEGY ──
-            // Strategi: ambil siswa berdasarkan ID dari jurnal (bukan status aktif)
-            // Kemudian gunakan snapshot semester_siswa untuk kelas_reguler historis.
-            $siswaIdsDariJurnal = $jurnals->pluck('siswa_id')->unique()->filter()->values()->toArray();
+            $hasil = $this->hitungRekapBulan((int) $kelasId, $year, $month, $semesterId ? (int) $semesterId : null);
+            $siswaList = $hasil['siswaList'];
+            $tanggalList = $hasil['tanggalList'];
+            $rekapData = $hasil['rekapData'];
+            $summaryPerTanggal = $hasil['summaryPerTanggal'];
 
-            if (! empty($siswaIdsDariJurnal)) {
-                // Ambil data siswa (nama, NIS, status) — tanpa filter status
-                $siswaRaw = Siswa::whereIn('id', $siswaIdsDariJurnal)
-                    ->select('id', 'nis', 'nama', 'status', 'kelas_reguler_id')
-                    ->orderBy('nama')
-                    ->get();
-
-                // ── 5. Gunakan snapshot semester_siswa untuk kelas_reguler historis ──
-                // Coba dapatkan snapshot dari semester yang relevan
-                $semesterIdsDariJurnal = $jurnals->pluck('semester_id')->unique()->filter()->values()->toArray();
-                $snapshotSemesterId = $semesterId ?? ($semesterIdsDariJurnal[0] ?? null);
-
-                if ($snapshotSemesterId) {
-                    $snapshots = SemesterSiswa::where('semester_id', $snapshotSemesterId)
-                        ->whereIn('siswa_id', $siswaIdsDariJurnal)
-                        ->select('siswa_id', 'kelas_reguler_id', 'status_siswa')
-                        ->get()
-                        ->keyBy('siswa_id');
-                } else {
-                    $snapshots = collect();
-                }
-
-                // Gabungkan: data siswa + snapshot kelas reguler
-                $kelasRegulerList = KelasReguler::whereIn('id', $snapshots->pluck('kelas_reguler_id')->filter()->unique())
-                    ->get()
-                    ->keyBy('id');
-
-                $siswaList = $siswaRaw->map(function ($s) use ($snapshots, $kelasRegulerList) {
-                    $snap = $snapshots->get($s->id);
-                    if ($snap && $snap->kelas_reguler_id) {
-                        $s->kelas_reguler_snapshot = $kelasRegulerList->get($snap->kelas_reguler_id)?->nama ?? $s->kelas_reguler_id;
-                        $s->status_snapshot = $snap->status_siswa ?? $s->status;
-                    } else {
-                        $s->kelas_reguler_snapshot = $s->kelasReguler?->nama ?? '-';
-                        $s->status_snapshot = $s->status;
-                    }
-
-                    return $s;
-                });
-            }
-
-            // ── 6. Daftar tanggal unik ──
-            $uniqueTanggal = $jurnals->pluck('tanggal')->unique()->sort()->values();
-            foreach ($uniqueTanggal as $t) {
-                $tanggalList[] = [
-                    'tanggal' => $t,
-                    'tanggal_str' => $t->format('Y-m-d'),
-                ];
-            }
-
-            // ── 7. Map data nilai per siswa ──
-            $rekapData = [];
-            $siswaIdMap = [];
-            foreach ($siswaList as $s) {
-                $sid = (int) $s->id;
-                $rekapData[$sid] = ['nilai' => [], 'summary' => ['b_c' => 0, 'k' => 0]];
-                $siswaIdMap[$sid] = true;
-            }
-
-            foreach ($jurnals as $j) {
-                $tStr = $j->tanggal->format('Y-m-d');
-                $jid = (int) $j->siswa_id;
-                if (isset($siswaIdMap[$jid])) {
-                    $rekapData[$jid]['nilai'][$tStr] = $j->penilaian;
-                    if (in_array($j->penilaian, ['B', 'C'])) {
-                        $rekapData[$jid]['summary']['b_c']++;
-                    } elseif ($j->penilaian == 'K') {
-                        $rekapData[$jid]['summary']['k']++;
-                    }
-                }
-            }
-
-            // ── 8. Summary per tanggal ──
-            foreach ($tanggalList as $t) {
-                $tStr = $t['tanggal_str'];
-                $summaryPerTanggal[$tStr] = ['b_c' => 0, 'k' => 0];
-                foreach ($jurnals as $j) {
-                    if ($j->tanggal->format('Y-m-d') == $tStr) {
-                        if (in_array($j->penilaian, ['B', 'C'])) {
-                            $summaryPerTanggal[$tStr]['b_c']++;
-                        } elseif ($j->penilaian == 'K') {
-                            $summaryPerTanggal[$tStr]['k']++;
-                        }
-                    }
-                }
-            }
-
-            // ── 9. Rata-rata kelas ──
+            // ── Rata-rata kelas ──
             $totalPersen = 0;
             $siswaCount = $siswaList->count();
             $tglCount = count($tanggalList);
@@ -668,6 +573,208 @@ class JurnalController extends Controller
         }
 
         return view('admin.jurnal.rekap', compact('semesters', 'kelasList', 'semesterId', 'kelasId', 'rekap', 'siswaDariRekap', 'bulan', 'warningBulan'));
+    }
+
+    // ==================== EXPORT REKAP NILAI (ADMIN) ====================
+    /**
+     * Download rekap nilai per kelas dalam format Excel.
+     * - Dengan parameter bulan: 1 sheet untuk bulan tersebut.
+     * - Tanpa bulan: semua bulan dalam rentang semester yang punya data jurnal,
+     *   masing-masing 1 sheet per bulan.
+     */
+    public function adminExportRekap(Request $request)
+    {
+        $semesterId = $request->get('semester_id');
+        $kelasId = $request->get('kelas_id');
+        $bulan = $request->get('bulan'); // opsional: '01'..'12'
+
+        if (! $semesterId || ! $kelasId) {
+            return back()->with('error', 'Pilih semester dan kelas terlebih dahulu untuk export.');
+        }
+
+        $semester = Semester::findOrFail($semesterId);
+        $kelas = Kelas::findOrFail($kelasId);
+
+        // ── Tentukan daftar [tahun, bulan] yang di-export ──
+        $daftarBulan = [];
+        if ($bulan) {
+            $bulanInt = (int) $bulan;
+            $blnMulai = $semester->tanggal_mulai->month;
+            $blnSelesai = $semester->tanggal_selesai->month;
+            $bulanValid = $blnMulai <= $blnSelesai
+                ? ($bulanInt >= $blnMulai && $bulanInt <= $blnSelesai)
+                : ($bulanInt >= $blnMulai || $bulanInt <= $blnSelesai);
+            if (! $bulanValid) {
+                return back()->with('error', 'Bulan terpilih tidak termasuk dalam '.$semester->nama.'.');
+            }
+            // Rentang melintas tahun: bulan >= blnMulai ikut tahun mulai, sisanya tahun selesai
+            $tahun = $blnMulai <= $blnSelesai
+                ? $semester->tanggal_mulai->year
+                : ($bulanInt >= $blnMulai ? $semester->tanggal_mulai->year : $semester->tanggal_selesai->year);
+            $daftarBulan[] = [$tahun, $bulanInt];
+        } else {
+            $batas = $semester->tanggal_selesai->lt(now()) ? $semester->tanggal_selesai->copy() : now();
+            $cursor = $semester->tanggal_mulai->copy()->startOfMonth();
+            while ($cursor->lte($batas)) {
+                $daftarBulan[] = [$cursor->year, $cursor->month];
+                $cursor->addMonth();
+            }
+        }
+
+        // ── Bangun workbook: 1 sheet per bulan berisi data ──
+        $spreadsheet = new Spreadsheet;
+        $namaBulan = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+            7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        $jumlahSheet = 0;
+
+        foreach ($daftarBulan as [$tahun, $bulanInt]) {
+            $hasil = $this->hitungRekapBulan((int) $kelasId, $tahun, $bulanInt, (int) $semesterId);
+            if (empty($hasil['tanggalList'])) {
+                continue; // lewati bulan tanpa jurnal
+            }
+
+            $bulanLabel = Carbon::create($tahun, $bulanInt, 1)->locale('id')->isoFormat('MMMM YYYY');
+
+            $sheet = $jumlahSheet === 0 ? $spreadsheet->getActiveSheet() : $spreadsheet->createSheet();
+            $sheet->setTitle(substr($namaBulan[$bulanInt].' '.$tahun, 0, 31));
+
+            (new RekapNilaiExport(
+                $hasil['siswaList'], $hasil['tanggalList'], $hasil['rekapData'], $hasil['summaryPerTanggal'],
+                $kelas->nama, $bulanLabel
+            ))->tulisKeSheet($sheet);
+            $jumlahSheet++;
+        }
+
+        if ($jumlahSheet === 0) {
+            return back()->with('error', 'Tidak ada data jurnal untuk periode yang dipilih.');
+        }
+
+        $slugKelas = str_replace(' ', '_', strtolower($kelas->nama));
+        $filename = $bulan
+            ? 'rekap_nilai_'.$slugKelas.'_'.$daftarBulan[0][0].'-'.str_pad((string) $daftarBulan[0][1], 2, '0', STR_PAD_LEFT).'.xlsx'
+            : 'rekap_nilai_'.$slugKelas.'_'.str_replace(['/', ' '], ['_', '_'], strtolower($semester->nama)).'.xlsx';
+
+        $tmp = tempnam(sys_get_temp_dir(), 'rekap_nilai_').'.xlsx';
+        (new Xlsx($spreadsheet))->save($tmp);
+
+        return response()->download($tmp, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend();
+    }
+
+    /**
+     * Bangun data rekap nilai jurnal satu kelas untuk satu bulan.
+     * Dipakai oleh rekapBulanan (guru) dan adminExportRekap (admin).
+     *
+     * @return array{siswaList: Collection, tanggalList: array, rekapData: array, summaryPerTanggal: array}
+     */
+    private function hitungRekapBulan(int $kelasId, int $year, int $month, ?int $semesterId = null): array
+    {
+        $jurnalQuery = JurnalHarian::where('kelas_id', $kelasId)
+            ->whereYear('tanggal', $year)
+            ->whereMonth('tanggal', $month)
+            ->whereNotNull('penilaian')
+            ->select('tanggal', 'siswa_id', 'penilaian', 'semester_id')
+            ->orderBy('tanggal');
+
+        if ($semesterId) {
+            $jurnalQuery->where('semester_id', $semesterId);
+        }
+        $jurnals = $jurnalQuery->get();
+
+        // Siswa diambil dari jurnal (bukan status aktif), dipadukan snapshot
+        // semester_siswa untuk kelas reguler historis
+        $siswaList = collect();
+        $siswaIdsDariJurnal = $jurnals->pluck('siswa_id')->unique()->filter()->values()->toArray();
+
+        if (! empty($siswaIdsDariJurnal)) {
+            $siswaRaw = Siswa::whereIn('id', $siswaIdsDariJurnal)
+                ->select('id', 'nis', 'nama', 'status', 'kelas_reguler_id')
+                ->orderBy('nama')
+                ->get();
+
+            $semesterIdsDariJurnal = $jurnals->pluck('semester_id')->unique()->filter()->values()->toArray();
+            $snapshotSemesterId = $semesterId ?? ($semesterIdsDariJurnal[0] ?? null);
+
+            if ($snapshotSemesterId) {
+                $snapshots = SemesterSiswa::where('semester_id', $snapshotSemesterId)
+                    ->whereIn('siswa_id', $siswaIdsDariJurnal)
+                    ->select('siswa_id', 'kelas_reguler_id', 'status_siswa')
+                    ->get()
+                    ->keyBy('siswa_id');
+            } else {
+                $snapshots = collect();
+            }
+
+            $kelasRegulerList = KelasReguler::whereIn('id', $snapshots->pluck('kelas_reguler_id')->filter()->unique())
+                ->get()
+                ->keyBy('id');
+
+            $siswaList = $siswaRaw->map(function ($s) use ($snapshots, $kelasRegulerList) {
+                $snap = $snapshots->get($s->id);
+                if ($snap && $snap->kelas_reguler_id) {
+                    $s->kelas_reguler_snapshot = $kelasRegulerList->get($snap->kelas_reguler_id)?->nama ?? $s->kelas_reguler_id;
+                    $s->status_snapshot = $snap->status_siswa ?? $s->status;
+                } else {
+                    $s->kelas_reguler_snapshot = $s->kelasReguler?->nama ?? '-';
+                    $s->status_snapshot = $s->status;
+                }
+
+                return $s;
+            });
+        }
+
+        $tanggalList = [];
+        $uniqueTanggal = $jurnals->pluck('tanggal')->unique()->sort()->values();
+        foreach ($uniqueTanggal as $t) {
+            $tanggalList[] = [
+                'tanggal' => $t,
+                'tanggal_str' => $t->format('Y-m-d'),
+            ];
+        }
+
+        $rekapData = [];
+        $siswaIdMap = [];
+        foreach ($siswaList as $s) {
+            $sid = (int) $s->id;
+            $rekapData[$sid] = ['nilai' => [], 'summary' => ['b_c' => 0, 'k' => 0]];
+            $siswaIdMap[$sid] = true;
+        }
+
+        foreach ($jurnals as $j) {
+            $tStr = $j->tanggal->format('Y-m-d');
+            $jid = (int) $j->siswa_id;
+            if (isset($siswaIdMap[$jid])) {
+                $rekapData[$jid]['nilai'][$tStr] = $j->penilaian;
+                if (in_array($j->penilaian, ['B', 'C'])) {
+                    $rekapData[$jid]['summary']['b_c']++;
+                } elseif ($j->penilaian == 'K') {
+                    $rekapData[$jid]['summary']['k']++;
+                }
+            }
+        }
+
+        $summaryPerTanggal = [];
+        foreach ($tanggalList as $t) {
+            $tStr = $t['tanggal_str'];
+            $summaryPerTanggal[$tStr] = ['b_c' => 0, 'k' => 0];
+            foreach ($jurnals as $j) {
+                if ($j->tanggal->format('Y-m-d') == $tStr) {
+                    if (in_array($j->penilaian, ['B', 'C'])) {
+                        $summaryPerTanggal[$tStr]['b_c']++;
+                    } elseif ($j->penilaian == 'K') {
+                        $summaryPerTanggal[$tStr]['k']++;
+                    }
+                }
+            }
+        }
+
+        return [
+            'siswaList' => $siswaList,
+            'tanggalList' => $tanggalList,
+            'rekapData' => $rekapData,
+            'summaryPerTanggal' => $summaryPerTanggal,
+        ];
     }
 
     // ==================== DAFTAR JURNAL PER BULAN (ADMIN) ====================

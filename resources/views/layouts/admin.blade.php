@@ -334,7 +334,7 @@
                                 @if($badge3)<span class="badge {{ $badge3['class'] }} ms-1" style="font-size:0.75rem; padding: 0.2em 0.4em;" title="{{ $badge3['title'] }}">{{ $badge3['text'] }}</span>@endif
                             </a>
                             <a href="{{ route('admin.jurnal-bulanan') }}" class="nav-subitem {{ str_contains($p, 'admin/jurnal-bulanan') ? 'active' : '' }}">Rekap Jurnal</a>
-                            <a href="{{ route('admin.rekap-jurnal') }}" class="nav-subitem {{ str_contains($p, 'admin/rekap-jurnal') ? 'active' : '' }}">Rekap Absensi</a>
+                            <a href="{{ route('admin.rekap-jurnal') }}" class="nav-subitem {{ str_contains($p, 'admin/rekap-jurnal') ? 'active' : '' }}">Rekap Nilai</a>
                             <a href="{{ route('admin.kelas-libur.index') }}" class="nav-subitem {{ str_contains($p, 'admin/kelas-libur') ? 'active' : '' }}">Hari Libur</a>
                         </div>
                     </div>
@@ -369,7 +369,7 @@
                         <div class="nav-submenu {{ str_contains($p, 'guru/jurnal') ? 'open' : '' }}">
                             <a href="{{ route('guru.jurnal.index') }}" class="nav-subitem {{ str_contains($p, 'guru/jurnal') && !str_contains($p, 'jurnal/rekap') && !str_contains($p, 'jurnal/bulanan') ? 'active' : '' }}">Isi Jurnal</a>
                             <a href="{{ route('guru.jurnal.bulanan') }}" class="nav-subitem {{ str_contains($p, 'guru/jurnal/bulanan') ? 'active' : '' }}">Jurnal Bulanan</a>
-                            <a href="{{ route('guru.jurnal.rekap') }}" class="nav-subitem {{ str_contains($p, 'guru/jurnal/rekap') ? 'active' : '' }}">Rekap Absensi</a>
+                            <a href="{{ route('guru.jurnal.rekap') }}" class="nav-subitem {{ str_contains($p, 'guru/jurnal/rekap') ? 'active' : '' }}">Rekap Nilai</a>
                         </div>
                     </div>
                     {{-- Penilaian Rapor (sistem internal baru) --}}

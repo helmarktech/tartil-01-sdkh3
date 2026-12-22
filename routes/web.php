@@ -205,6 +205,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/rekap-kelas-tartil', [AdminController::class, 'rekapKelasTartil'])->name('rekap-kelas-tartil');
     Route::get('/rekap-kelas-tartil/export', [AdminController::class, 'keteranganKelasTartilExport'])->name('keterangan-kelas-tartil.export');
     Route::get('/rekap-jurnal', [JurnalController::class, 'adminRekap'])->name('rekap-jurnal');
+    Route::get('/rekap-jurnal/export', [JurnalController::class, 'adminExportRekap'])->name('rekap-jurnal.export');
     Route::get('/daftar-jurnal', [JurnalController::class, 'adminDaftarJurnal'])->name('daftar-jurnal');
     Route::get('/jurnal-bulanan', [JurnalController::class, 'adminJurnalBulanan'])->name('jurnal-bulanan');
 

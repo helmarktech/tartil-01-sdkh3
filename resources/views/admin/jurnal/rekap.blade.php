@@ -1,13 +1,13 @@
 @extends('layouts.admin')
-@section('title', 'Rekap Absensi')
+@section('title', 'Rekap Nilai')
 
 @section('content')
 <div>
     {{-- Header --}}
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 24px;">
         <div>
-            <h1 class="page-title-display">Rekap Absensi</h1>
-            <p class="page-subtitle">Ringkasan absensi seluruh kelas tartil</p>
+            <h1 class="page-title-display">Rekap Nilai</h1>
+            <p class="page-subtitle">Ringkasan nilai jurnal seluruh kelas tartil</p>
         </div>
     </div>
 
@@ -117,13 +117,24 @@
                     @endforeach
                 </select>
             </div>
+            @if($semesterId && $kelasId)
+            <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 12px;">Export Excel</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <a href="{{ route('admin.rekap-jurnal.export', ['semester_id' => $semesterId, 'kelas_id' => $kelasId]) }}" class="btn-tartil-outline" style="font-size: 13px; text-decoration: none; white-space: nowrap;" title="Download rekap semua bulan dalam semester ini (1 sheet per bulan)">Semua Bulan</a>
+                    @if($bulan)
+                    <a href="{{ route('admin.rekap-jurnal.export', ['semester_id' => $semesterId, 'kelas_id' => $kelasId, 'bulan' => $bulan]) }}" class="btn-tartil-outline" style="font-size: 13px; text-decoration: none; white-space: nowrap;" title="Download rekap bulan terpilih saja">Bulan Ini</a>
+                    @endif
+                </div>
+            </div>
+            @endif
         </form>
     </div>
 
     {{-- Tabel Daftar Rekap per Kelas --}}
     <div class="card-tartil" style="padding: 0; overflow: hidden;">
         <div style="padding: 16px 20px; border-bottom: 1px solid var(--border);">
-            <h3 style="font-size: 15px; font-weight: 600; margin: 0; color: var(--text-primary);">Daftar Rekap Absensi per Kelas</h3>
+            <h3 style="font-size: 15px; font-weight: 600; margin: 0; color: var(--text-primary);">Daftar Rekap Nilai per Kelas</h3>
         </div>
         <div class="table-responsive">
             <table class="table-tartil">
@@ -198,7 +209,7 @@
     <div class="card-tartil" style="padding: 0; overflow: hidden; margin-top: 24px;">
         <div style="padding: 16px 20px; border-bottom: 1px solid var(--border);">
             <h3 style="font-size: 15px; font-weight: 600; margin: 0; color: var(--text-primary);">
-                Detail Absensi per Siswa
+                Detail Nilai per Siswa
                 <span style="font-size: 12px; font-weight: 400; color: var(--text-muted);">— data historis, tetap terlihat walaupun siswa sudah lulus</span>
             </h3>
         </div>

@@ -1,12 +1,12 @@
 @extends('layouts.admin')
-@section('title', 'Rekap Absensi')
+@section('title', 'Rekap Nilai')
 
 @section('content')
 <div>
     {{-- Header --}}
     <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
         <div>
-            <h1 class="page-title-display">REKAP ABSENSI</h1>
+            <h1 class="page-title-display">REKAP NILAI</h1>
             <p class="page-subtitle">
                 {{ $kelasAktif ? $kelasAktif->nama . ' — ' . \Carbon\Carbon::parse($bulan . '-01')->locale('id')->isoFormat('MMMM YYYY') : 'Pilih semester, kelas, dan bulan' }}
                 @if($semesterFilter)
@@ -189,7 +189,7 @@
     </div>
     @else
     <div class="card-tartil" style="text-align: center; padding: 48px;">
-        <div style="color: var(--text-muted);">Pilih semester, kelas, dan bulan untuk melihat rekap absensi.</div>
+        <div style="color: var(--text-muted);">Pilih semester, kelas, dan bulan untuk melihat rekap nilai.</div>
     </div>
     @endif
 </div>

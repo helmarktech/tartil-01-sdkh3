@@ -2,20 +2,26 @@
 
 namespace App\Exports;
 
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\Color;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class RekapNilaiExport
 {
     protected $siswaList;
+
     protected $tanggalList;
+
     protected $rekapData;
+
     protected $summaryPerTanggal;
+
     protected $kelasNama;
+
     protected $bulanNama;
 
     public function __construct($siswaList, $tanggalList, $rekapData, $summaryPerTanggal, $kelasNama, $bulanNama)
@@ -30,21 +36,32 @@ class RekapNilaiExport
 
     private function setCell($sheet, int $col, int $row, $value): void
     {
-        $coord = Coordinate::stringFromColumnIndex($col) . $row;
+        $coord = Coordinate::stringFromColumnIndex($col).$row;
         $sheet->setCellValue($coord, $value);
     }
 
     private function cellCoord(int $col, int $row): string
     {
-        return Coordinate::stringFromColumnIndex($col) . $row;
+        return Coordinate::stringFromColumnIndex($col).$row;
     }
 
     public function export(): Spreadsheet
     {
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Rekap Nilai');
 
+        $this->tulisKeSheet($sheet);
+
+        return $spreadsheet;
+    }
+
+    /**
+     * Tulis seluruh konten rekap ke worksheet yang diberikan.
+     * Dipakai oleh export() (1 sheet) dan export multi-bulan (1 sheet per bulan).
+     */
+    public function tulisKeSheet(Worksheet $sheet): void
+    {
         // Colors
         $colorHeaderBg = 'F5F0EB';
         $colorSummaryBg = 'EBE5DB';
@@ -68,7 +85,7 @@ class RekapNilaiExport
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(18)->setColor(new Color($colorHeader));
         $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
 
-        $sheet->setCellValue('A2', $this->kelasNama . ' — ' . $this->bulanNama);
+        $sheet->setCellValue('A2', $this->kelasNama.' — '.$this->bulanNama);
         $sheet->mergeCells('A2:D2');
         $sheet->getStyle('A2')->getFont()->setSize(11)->setColor(new Color('8A8A8A'));
 
@@ -78,7 +95,7 @@ class RekapNilaiExport
         $sheet->setCellValue('C4', 'PERTEMUAN');
         $sheet->setCellValue('C5', $totalTanggal);
         $sheet->setCellValue('E4', 'RATA-RATA');
-        $sheet->setCellValue('E5', $this->hitungRataRataKelas() . '%');
+        $sheet->setCellValue('E5', $this->hitungRataRataKelas().'%');
 
         foreach (['A4', 'C4', 'E4'] as $cell) {
             $sheet->getStyle($cell)->getFont()->setSize(10)->setColor(new Color('8A8A8A'));
@@ -114,7 +131,7 @@ class RekapNilaiExport
         $sheet->mergeCells('D7:D8');
 
         $lastCol = $col;
-        $headerRange = 'A7:' . $this->cellCoord($lastCol, $headerRow + 1);
+        $headerRange = 'A7:'.$this->cellCoord($lastCol, $headerRow + 1);
         $sheet->getStyle($headerRange)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($colorHeaderBg);
         $sheet->getStyle($headerRange)->getFont()->setBold(true)->setSize(10)->setColor(new Color($colorHeader));
         $sheet->getStyle($headerRange)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
@@ -163,12 +180,12 @@ class RekapNilaiExport
             $sheet->getStyle($this->cellCoord($col, $row))->getFont()->setColor(new Color($colorK));
             $col++;
 
-            $this->setCell($sheet, $col, $row, $persen . '%');
+            $this->setCell($sheet, $col, $row, $persen.'%');
             $sheet->getStyle($this->cellCoord($col, $row))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $sheet->getStyle($this->cellCoord($col, $row))->getFont()->setBold(true);
 
             // Borders data row
-            $dataRange = 'A' . $row . ':' . $this->cellCoord($col, $row);
+            $dataRange = 'A'.$row.':'.$this->cellCoord($col, $row);
             $sheet->getStyle($dataRange)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB($colorBorder);
 
             $row++;
@@ -176,7 +193,7 @@ class RekapNilaiExport
 
         // ===== SUMMARY ROWS =====
         // Separator
-        $sepRange = 'A' . $row . ':' . $this->cellCoord($lastCol, $row);
+        $sepRange = 'A'.$row.':'.$this->cellCoord($lastCol, $row);
         $sheet->getStyle($sepRange)->getBorders()->getTop()->setBorderStyle(Border::BORDER_MEDIUM)->getColor()->setRGB($colorBorder);
 
         // B+C row
@@ -191,7 +208,7 @@ class RekapNilaiExport
             $sheet->getStyle($this->cellCoord($col, $row))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $col++;
         }
-        $sumRange = 'A' . $row . ':' . $this->cellCoord($lastCol, $row);
+        $sumRange = 'A'.$row.':'.$this->cellCoord($lastCol, $row);
         $sheet->getStyle($sumRange)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($colorSummaryBg);
         $sheet->getStyle($sumRange)->getFont()->setBold(true);
         $sheet->getStyle($sumRange)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB($colorBorder);
@@ -209,7 +226,7 @@ class RekapNilaiExport
             $sheet->getStyle($this->cellCoord($col, $row))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $col++;
         }
-        $sumRange = 'A' . $row . ':' . $this->cellCoord($lastCol, $row);
+        $sumRange = 'A'.$row.':'.$this->cellCoord($lastCol, $row);
         $sheet->getStyle($sumRange)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($colorSummaryBg);
         $sheet->getStyle($sumRange)->getFont()->setBold(true);
         $sheet->getStyle($sumRange)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB($colorBorder);
@@ -225,11 +242,11 @@ class RekapNilaiExport
         foreach ($this->tanggalList as $t) {
             $bc = $this->summaryPerTanggal[$t['tanggal_str']]['b_c'] ?? 0;
             $pct = $totalSiswa > 0 ? round(($bc / $totalSiswa) * 100) : 0;
-            $this->setCell($sheet, $col, $row, $pct . '%');
+            $this->setCell($sheet, $col, $row, $pct.'%');
             $sheet->getStyle($this->cellCoord($col, $row))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             $col++;
         }
-        $pctRange = 'A' . $row . ':' . $this->cellCoord($lastCol, $row);
+        $pctRange = 'A'.$row.':'.$this->cellCoord($lastCol, $row);
         $sheet->getStyle($pctRange)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($colorPctBg);
         $sheet->getStyle($pctRange)->getFont()->setBold(true);
         $sheet->getStyle($pctRange)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB($colorBorder);
@@ -251,8 +268,6 @@ class RekapNilaiExport
 
         // Freeze panes
         $sheet->freezePane('E9');
-
-        return $spreadsheet;
     }
 
     private function hitungRataRataKelas(): int
@@ -260,11 +275,14 @@ class RekapNilaiExport
         $totalPersen = 0;
         $siswaCount = $this->siswaList->count();
         $tglCount = count($this->tanggalList);
-        if ($siswaCount === 0 || $tglCount === 0) return 0;
+        if ($siswaCount === 0 || $tglCount === 0) {
+            return 0;
+        }
 
         foreach ($this->rekapData as $data) {
             $totalPersen += round(($data['summary']['b_c'] / $tglCount) * 100);
         }
+
         return round($totalPersen / $siswaCount);
     }
 }
