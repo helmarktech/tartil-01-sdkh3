@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\RekapNilaiExport;
+use App\Exports\SimpleTableExport;
 use App\Models\JurnalHarian;
 use App\Models\JurnalKelas;
 use App\Models\Kelas;
@@ -876,121 +877,213 @@ class JurnalController extends Controller
 
             // Ambil tahun dari semester
             $semester = Semester::find($semesterId);
-            $year = $semester ? $semester->tanggal_mulai->year : now()->year;
 
-            // ── Validasi bulan yang dipilih ──
-            if ($bulan && $semester) {
-                $bulanInt = (int) $bulan;
-                $blnMulai = $semester->tanggal_mulai->month;
-                $blnSelesai = $semester->tanggal_selesai->month;
-
-                $bulanValid = false;
-                if ($blnMulai <= $blnSelesai) {
-                    $bulanValid = ($bulanInt >= $blnMulai && $bulanInt <= $blnSelesai);
-                } else {
-                    $bulanValid = ($bulanInt >= $blnMulai || $bulanInt <= $blnSelesai);
-                }
-
-                if (! $bulanValid) {
-                    $namaBulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-                        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-                    $warningBulan = 'Bulan '.$namaBulan[$bulanInt].' tidak termasuk dalam '.$semester->nama
-                        .' ('.$semester->tanggal_mulai->format('M Y').' - '.$semester->tanggal_selesai->format('M Y').'). Menampilkan semua bulan.';
-                    $bulan = null; // Reset, tampilkan semua bulan
-                }
-            }
-
-            // Jika bulan terpilih (format "01"-"12"), filter per bulan
-            // Jika tidak, tampilkan SEMUA bulan di semester
-            $jurnalQuery = JurnalHarian::where('kelas_id', $kelasId)
-                ->where('semester_id', $semesterId)
-                ->whereNotNull('penilaian');
-
-            if ($bulan) {
-                $jurnalQuery->whereYear('tanggal', $year)
-                    ->whereMonth('tanggal', (int) $bulan);
-            }
-
-            // LONG TERM: Hitung total siswa dari jurnal (historis)
-            $totalSiswa = (clone $jurnalQuery)->distinct('siswa_id')->count('siswa_id');
-
-            // Ambil tanggal unik dari JurnalHarian
-            $tanggalUnik = (clone $jurnalQuery)->distinct('tanggal')
-                ->orderBy('tanggal')
-                ->pluck('tanggal');
-
-            // Filter hanya hari aktif (Senin-Kamis) dan bukan hari libur kelas
-            $semesterMulai = $semester->tanggal_mulai ?? now()->startOfYear();
-            $batasAkhir = min(Carbon::parse($semester->tanggal_selesai ?? now()), now());
-            $hariLiburList = $this->getHariLiburList($kelasId, Carbon::parse($semesterMulai), $batasAkhir);
-
-            $tanggalUnik = $tanggalUnik->filter(function ($tgl) use ($hariLiburList) {
-                return $this->isHariAktif($tgl) && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
-            })->values();
-
-            // Ambil detail jurnal kelas jika ada (materi, rencana, catatan)
-            $jurnalKelasQuery = JurnalKelas::where('kelas_id', $kelasId)
-                ->where('semester_id', $semesterId);
-            if ($bulan) {
-                $jurnalKelasQuery->whereYear('tanggal', $year)
-                    ->whereMonth('tanggal', (int) $bulan);
-            }
-            $jurnalKelasMap = $jurnalKelasQuery->with('surat')
-                ->get()
-                ->keyBy(fn ($jk) => $jk->tanggal->format('Y-m-d'));
-
-            // Fix N+1: Single query GROUP BY untuk semua penilaian
-            $allPenilaianQuery = JurnalHarian::where('kelas_id', $kelasId)
-                ->where('semester_id', $semesterId)
-                ->whereNotNull('penilaian');
-
-            if ($bulan) {
-                $allPenilaianQuery->whereYear('tanggal', $year)
-                    ->whereMonth('tanggal', (int) $bulan);
-            }
-
-            $allPenilaian = $allPenilaianQuery->select('tanggal',
-                DB::raw("SUM(CASE WHEN penilaian='B' THEN 1 ELSE 0 END) as count_b"),
-                DB::raw("SUM(CASE WHEN penilaian='C' THEN 1 ELSE 0 END) as count_c"),
-                DB::raw("SUM(CASE WHEN penilaian='K' THEN 1 ELSE 0 END) as count_k"))
-                ->groupBy('tanggal')
-                ->get()
-                ->keyBy(fn ($p) => $p->tanggal->format('Y-m-d'));
-
-            // Build rows dari tanggal unik (dari jurnal_harians)
-            $pertemuanKe = 1;
-            foreach ($tanggalUnik as $tgl) {
-                $tStr = $tgl->format('Y-m-d');
-                $p = $allPenilaian->get($tStr);
-                $jk = $jurnalKelasMap->get($tStr); // detail jurnal kelas (bisa null)
-
-                $b = (int) ($p?->count_b ?? 0);
-                $c = (int) ($p?->count_c ?? 0);
-                $k = (int) ($p?->count_k ?? 0);
-                $totalNilai = $b + $c + $k;
-                $persen = $totalNilai > 0 ? round((($b + $c) / $totalNilai) * 100) : 0;
-
-                $jurnalRows[] = [
-                    'tanggal' => $tgl,
-                    'hari' => strtoupper($tgl->locale('id')->isoFormat('dddd')),
-                    'tgl_short' => $tgl->format('d/m'),
-                    'pertemuan_ke' => $jk?->pertemuan_ke ?? $pertemuanKe++,
-                    'hal' => $jk?->surat
-                        ? ($jk->surat->nama.($jk->ayat ? ' ('.$jk->ayat.')' : ''))
-                        : ($jk->halaman_juz ?? '-'),
-                    'materi' => $jk?->materi_pembelajaran ?? ($jk?->topik ?? '-'),
-                    'b' => $b, 'c' => $c, 'k' => $k,
-                    'persen' => $persen,
-                    'rencana' => $jk?->rencana ?? '-',
-                    'catatan' => $jk?->catatan_kelas ?? '-',
-                ];
-            }
+            $hasil = $this->buildJurnalBulananRows((int) $semesterId, (int) $kelasId, $bulan);
+            $bulan = $hasil['bulan'];
+            $warningBulan = $hasil['warningBulan'];
+            $jurnalRows = $hasil['jurnalRows'];
+            $totalSiswa = $hasil['totalSiswa'];
         }
 
         return view('admin.jurnal.bulanan', compact(
             'semesters', 'kelasList', 'semesterId', 'kelasId', 'bulan',
             'kelasAktif', 'jurnalRows', 'totalSiswa', 'warningBulan'
         ));
+    }
+
+    /**
+     * Bangun baris rekap jurnal per tanggal untuk satu kelas+semester
+     * (opsional dibatasi 1 bulan). Dipakai oleh buildJurnalBulanan (tampilan)
+     * dan adminJurnalBulananExport (Excel).
+     *
+     * @return array{bulan: ?string, warningBulan: ?string, jurnalRows: array, totalSiswa: int, semester: ?Semester}
+     */
+    private function buildJurnalBulananRows(int $semesterId, int $kelasId, ?string $bulan): array
+    {
+        $semester = Semester::find($semesterId);
+        $year = $semester ? $semester->tanggal_mulai->year : now()->year;
+        $warningBulan = null;
+
+        // ── Validasi bulan yang dipilih ──
+        if ($bulan && $semester) {
+            $bulanInt = (int) $bulan;
+            $blnMulai = $semester->tanggal_mulai->month;
+            $blnSelesai = $semester->tanggal_selesai->month;
+
+            $bulanValid = false;
+            if ($blnMulai <= $blnSelesai) {
+                $bulanValid = ($bulanInt >= $blnMulai && $bulanInt <= $blnSelesai);
+            } else {
+                $bulanValid = ($bulanInt >= $blnMulai || $bulanInt <= $blnSelesai);
+            }
+
+            if (! $bulanValid) {
+                $namaBulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                $warningBulan = 'Bulan '.$namaBulan[$bulanInt].' tidak termasuk dalam '.$semester->nama
+                    .' ('.$semester->tanggal_mulai->format('M Y').' - '.$semester->tanggal_selesai->format('M Y').'). Menampilkan semua bulan.';
+                $bulan = null; // Reset, tampilkan semua bulan
+            }
+        }
+
+        // Jika bulan terpilih (format "01"-"12"), filter per bulan
+        // Jika tidak, tampilkan SEMUA bulan di semester
+        $jurnalQuery = JurnalHarian::where('kelas_id', $kelasId)
+            ->where('semester_id', $semesterId)
+            ->whereNotNull('penilaian');
+
+        if ($bulan) {
+            $jurnalQuery->whereYear('tanggal', $year)
+                ->whereMonth('tanggal', (int) $bulan);
+        }
+
+        // LONG TERM: Hitung total siswa dari jurnal (historis)
+        $totalSiswa = (clone $jurnalQuery)->distinct('siswa_id')->count('siswa_id');
+
+        // Ambil tanggal unik dari JurnalHarian
+        $tanggalUnik = (clone $jurnalQuery)->distinct('tanggal')
+            ->orderBy('tanggal')
+            ->pluck('tanggal');
+
+        // Filter hanya hari aktif (Senin-Kamis) dan bukan hari libur kelas
+        $semesterMulai = $semester->tanggal_mulai ?? now()->startOfYear();
+        $batasAkhir = min(Carbon::parse($semester->tanggal_selesai ?? now()), now());
+        $hariLiburList = $this->getHariLiburList($kelasId, Carbon::parse($semesterMulai), $batasAkhir);
+
+        $tanggalUnik = $tanggalUnik->filter(function ($tgl) use ($hariLiburList) {
+            return $this->isHariAktif($tgl) && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
+        })->values();
+
+        // Ambil detail jurnal kelas jika ada (materi, rencana, catatan)
+        $jurnalKelasQuery = JurnalKelas::where('kelas_id', $kelasId)
+            ->where('semester_id', $semesterId);
+        if ($bulan) {
+            $jurnalKelasQuery->whereYear('tanggal', $year)
+                ->whereMonth('tanggal', (int) $bulan);
+        }
+        $jurnalKelasMap = $jurnalKelasQuery->with('surat')
+            ->get()
+            ->keyBy(fn ($jk) => $jk->tanggal->format('Y-m-d'));
+
+        // Fix N+1: Single query GROUP BY untuk semua penilaian
+        $allPenilaianQuery = JurnalHarian::where('kelas_id', $kelasId)
+            ->where('semester_id', $semesterId)
+            ->whereNotNull('penilaian');
+
+        if ($bulan) {
+            $allPenilaianQuery->whereYear('tanggal', $year)
+                ->whereMonth('tanggal', (int) $bulan);
+        }
+
+        $allPenilaian = $allPenilaianQuery->select('tanggal',
+            DB::raw("SUM(CASE WHEN penilaian='B' THEN 1 ELSE 0 END) as count_b"),
+            DB::raw("SUM(CASE WHEN penilaian='C' THEN 1 ELSE 0 END) as count_c"),
+            DB::raw("SUM(CASE WHEN penilaian='K' THEN 1 ELSE 0 END) as count_k"))
+            ->groupBy('tanggal')
+            ->get()
+            ->keyBy(fn ($p) => $p->tanggal->format('Y-m-d'));
+
+        // Build rows dari tanggal unik (dari jurnal_harians)
+        $jurnalRows = [];
+        $pertemuanKe = 1;
+        foreach ($tanggalUnik as $tgl) {
+            $tStr = $tgl->format('Y-m-d');
+            $p = $allPenilaian->get($tStr);
+            $jk = $jurnalKelasMap->get($tStr); // detail jurnal kelas (bisa null)
+
+            $b = (int) ($p?->count_b ?? 0);
+            $c = (int) ($p?->count_c ?? 0);
+            $k = (int) ($p?->count_k ?? 0);
+            $totalNilai = $b + $c + $k;
+            $persen = $totalNilai > 0 ? round((($b + $c) / $totalNilai) * 100) : 0;
+
+            $jurnalRows[] = [
+                'tanggal' => $tgl,
+                'hari' => strtoupper($tgl->locale('id')->isoFormat('dddd')),
+                'tgl_short' => $tgl->format('d/m'),
+                'pertemuan_ke' => $jk?->pertemuan_ke ?? $pertemuanKe++,
+                'hal' => $jk?->surat
+                    ? ($jk->surat->nama.($jk->ayat ? ' ('.$jk->ayat.')' : ''))
+                    : ($jk->halaman_juz ?? '-'),
+                'materi' => $jk?->materi_pembelajaran ?? ($jk?->topik ?? '-'),
+                'b' => $b, 'c' => $c, 'k' => $k,
+                'persen' => $persen,
+                'rencana' => $jk?->rencana ?? '-',
+                'catatan' => $jk?->catatan_kelas ?? '-',
+            ];
+        }
+
+        return [
+            'bulan' => $bulan,
+            'warningBulan' => $warningBulan,
+            'jurnalRows' => $jurnalRows,
+            'totalSiswa' => $totalSiswa,
+            'semester' => $semester,
+        ];
+    }
+
+    // ==================== EXPORT REKAP JURNAL BULANAN (ADMIN) ====================
+    /**
+     * Download rekap jurnal per tanggal dalam format Excel.
+     * Dengan parameter bulan: 1 bulan saja; tanpa bulan: semua bulan di semester.
+     */
+    public function adminJurnalBulananExport(Request $request)
+    {
+        $semesterId = $request->get('semester_id');
+        $kelasId = $request->get('kelas_id');
+        $bulan = $request->get('bulan');
+
+        if (! $semesterId || ! $kelasId) {
+            return back()->with('error', 'Pilih semester dan kelas terlebih dahulu untuk export.');
+        }
+
+        $kelas = Kelas::findOrFail($kelasId);
+        $hasil = $this->buildJurnalBulananRows((int) $semesterId, (int) $kelasId, $bulan);
+
+        if (empty($hasil['jurnalRows'])) {
+            return back()->with('error', 'Tidak ada data jurnal untuk periode yang dipilih.');
+        }
+
+        $semester = $hasil['semester'];
+        $rows = [];
+        foreach ($hasil['jurnalRows'] as $i => $r) {
+            $rows[] = [
+                $i + 1,
+                $r['tanggal']->format('d/m/Y'),
+                $r['hari'],
+                $r['pertemuan_ke'],
+                $r['hal'],
+                $r['materi'],
+                $r['b'],
+                $r['c'],
+                $r['k'],
+                $r['persen'].'%',
+                $r['rencana'],
+                $r['catatan'],
+            ];
+        }
+
+        $bulanLabel = $hasil['bulan']
+            ? Carbon::create($semester->tanggal_mulai->year, (int) $hasil['bulan'], 1)->locale('id')->isoFormat('MMMM YYYY')
+            : 'Semua Bulan';
+
+        $export = new SimpleTableExport(
+            'REKAP JURNAL — '.strtoupper($kelas->nama),
+            [
+                'Guru: '.($kelas->guru->nama ?? '-').' | Semester: '.$semester->nama.' | Bulan: '.$bulanLabel,
+                'Total: '.count($rows).' pertemuan | '.$hasil['totalSiswa'].' siswa dinilai',
+            ],
+            ['No', 'Tanggal', 'Hari', 'Ke', 'Hal/Surat', 'Materi', 'B', 'C', 'K', '%', 'Rencana', 'Catatan'],
+            $rows,
+            [5, 11, 12, 5, 18, 30, 5, 5, 5, 7, 25, 25]
+        );
+
+        $slugKelas = str_replace(' ', '_', strtolower($kelas->nama));
+        $filename = $hasil['bulan']
+            ? 'rekap_jurnal_'.$slugKelas.'_'.$semester->tanggal_mulai->format('Y').'-'.str_pad((string) $hasil['bulan'], 2, '0', STR_PAD_LEFT).'.xlsx'
+            : 'rekap_jurnal_'.$slugKelas.'_'.str_replace(['/', ' '], ['_', '_'], strtolower($semester->nama)).'.xlsx';
+
+        return SimpleTableExport::downloadXlsx($export->export(), $filename);
     }
 
     // ==================== PRIVATE: UPDATE REKAP BULANAN ====================

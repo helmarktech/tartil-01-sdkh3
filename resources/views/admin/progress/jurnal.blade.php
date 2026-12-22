@@ -8,6 +8,11 @@
             <h1 class="page-title-display">Progress Jurnal</h1>
             <p class="page-subtitle">Monitoring pengisian jurnal oleh guru — {{ $semester->nama ?? 'Pilih TA dan Semester' }}</p>
         </div>
+        @if(($step ?? '') === 'guru' && ($semesterId ?? false))
+        <a href="{{ route('admin.progress.jurnal.export', ['semester_id' => $semesterId]) }}" class="btn-tartil-outline" style="font-size: 13px; text-decoration: none; white-space: nowrap;" title="Download ringkasan progress semua kelas">Export Excel</a>
+        @elseif(($step ?? '') === 'kelas' && ($kelasId ?? false))
+        <a href="{{ route('admin.progress.jurnal.export', ['semester_id' => $semesterId, 'kelas_id' => $kelasId]) }}" class="btn-tartil-outline" style="font-size: 13px; text-decoration: none; white-space: nowrap;" title="Download detail progress per siswa">Export Excel</a>
+        @endif
     </div>
 
     {{-- Step Breadcrumb --}}

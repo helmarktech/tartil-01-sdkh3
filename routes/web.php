@@ -208,10 +208,13 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/rekap-jurnal/export', [JurnalController::class, 'adminExportRekap'])->name('rekap-jurnal.export');
     Route::get('/daftar-jurnal', [JurnalController::class, 'adminDaftarJurnal'])->name('daftar-jurnal');
     Route::get('/jurnal-bulanan', [JurnalController::class, 'adminJurnalBulanan'])->name('jurnal-bulanan');
+    Route::get('/jurnal-bulanan/export', [JurnalController::class, 'adminJurnalBulananExport'])->name('jurnal-bulanan.export');
 
     // Progress Jurnal & Absensi (monitoring)
     Route::get('/progress-jurnal', [ProgressJurnalController::class, 'progressJurnal'])->name('progress.jurnal');
+    Route::get('/progress-jurnal/export', [ProgressJurnalController::class, 'progressJurnalExport'])->name('progress.jurnal.export');
     Route::get('/progress-absensi', [ProgressJurnalController::class, 'progressAbsensi'])->name('progress.absensi');
+    Route::get('/progress-absensi/export', [ProgressJurnalController::class, 'progressAbsensiExport'])->name('progress.absensi.export');
 
     Route::get('/track-record', [TrackRecordController::class, 'adminIndex'])->name('track-record.index');
     Route::get('/track-record/{siswa}/detail', [TrackRecordController::class, 'detail'])->name('track-record.detail');
@@ -275,6 +278,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     // ===== MONITORING GURU BELUM MENGISI JURNAL =====
     Route::get('/monitoring-guru', [ProgressJurnalController::class, 'monitoringGuru'])->name('monitoring.guru');
+    Route::get('/monitoring-guru/export', [ProgressJurnalController::class, 'monitoringGuruExport'])->name('monitoring.guru.export');
 
     // ===== MANAJEMEN HARI LIBUR PER KELAS =====
     Route::get('/kelas-libur', [ProgressJurnalController::class, 'liburIndex'])->name('kelas-libur.index');

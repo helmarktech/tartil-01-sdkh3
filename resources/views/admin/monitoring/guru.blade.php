@@ -14,6 +14,9 @@
                 @endif
             </p>
         </div>
+        @if($semesterAktif)
+        <a href="{{ route('admin.monitoring.guru.export') }}" class="btn-tartil-outline" style="font-size: 13px; text-decoration: none; white-space: nowrap;" title="Download rekap monitoring guru">Export Excel</a>
+        @endif
     </div>
 
     @if(!$semesterAktif)

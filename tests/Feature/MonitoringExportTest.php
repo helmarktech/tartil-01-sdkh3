@@ -1,0 +1,234 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\GuruTartil;
+use App\Models\JurnalHarian;
+use App\Models\Kelas;
+use App\Models\KelasReguler;
+use App\Models\Semester;
+use App\Models\Siswa;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use Tests\TestCase;
+
+class MonitoringExportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private User $userGuru;
+
+    private Kelas $kelas;
+
+    private Semester $semester;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::create([
+            'nama' => 'Admin', 'email' => 'admin@tartil.id',
+            'password' => bcrypt('admin123'), 'role' => 'admin',
+        ]);
+
+        $guru = GuruTartil::create([
+            'nama' => 'Ust. Test', 'nip' => 'GT001', 'email' => 'guru@tartil.id',
+            'no_hp' => '081000000001', 'jenis_kelamin' => 'L', 'is_aktif' => true,
+        ]);
+
+        $this->userGuru = User::create([
+            'nama' => 'Ust. Test', 'email' => 'guru@tartil.id',
+            'password' => bcrypt('guru123'), 'role' => 'guru', 'guru_id' => $guru->id,
+        ]);
+
+        $kelasReguler = KelasReguler::create(['nama' => '1A', 'jenjang' => 1, 'tingkat' => 'A']);
+
+        $this->kelas = Kelas::create([
+            'nama' => 'BQ 1', 'jenis' => 'BQ 1', 'mata_pelajaran' => 'Tartil',
+            'hari' => 'Senin', 'jam_mulai' => '07:00:00', 'jam_selesai' => '09:00:00',
+            'guru_id' => $guru->id, 'status' => 'aktif',
+        ]);
+
+        $this->semester = Semester::create([
+            'tahun_ajaran' => '2026/2027', 'jenis' => 'ganjil',
+            'tanggal_mulai' => '2026-07-01', 'tanggal_selesai' => '2026-12-31',
+            'is_aktif' => true, 'status' => 'aktif',
+        ]);
+
+        $siswas = [];
+        foreach ([['2526001', 'Siswa A'], ['2526002', 'Siswa B']] as [$nis, $nama]) {
+            $siswas[] = Siswa::create([
+                'nis' => $nis, 'nama' => $nama, 'no_hp' => '081111111111',
+                'password' => bcrypt('password'), 'jenis_kelamin' => 'L',
+                'kelas_reguler_id' => $kelasReguler->id, 'kelas_tartil_id' => $this->kelas->id,
+                'tanggal_masuk' => '2026-07-14', 'status' => 'aktif',
+            ]);
+        }
+
+        // Jurnal di hari aktif (Senin-Kamis): Okt (2 tgl) & Nov (3 tgl), nilai variatif
+        $jurnalData = [
+            '2026-10-06' => ['B', 'C'],
+            '2026-10-08' => ['C', 'K'],
+            '2026-11-03' => ['B', 'B'],
+            '2026-11-05' => ['K', 'C'],
+            '2026-11-10' => ['B', 'K'],
+        ];
+        foreach ($jurnalData as $tanggal => $nilaiList) {
+            foreach ($siswas as $i => $siswa) {
+                JurnalHarian::create([
+                    'semester_id' => $this->semester->id,
+                    'kelas_id' => $this->kelas->id,
+                    'guru_id' => $guru->id,
+                    'siswa_id' => $siswa->id,
+                    'tanggal' => $tanggal,
+                    'penilaian' => $nilaiList[$i],
+                ]);
+            }
+        }
+    }
+
+    private function loadSpreadsheet(string $routeName, array $params = []): Spreadsheet
+    {
+        $response = $this->actingAs($this->admin)->get(route($routeName, $params));
+
+        $response->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        return IOFactory::load($response->baseResponse->getFile()->getPathname());
+    }
+
+    private function sheetValues(Spreadsheet $spreadsheet): array
+    {
+        $values = [];
+        foreach ($spreadsheet->getSheet(0)->toArray() as $row) {
+            foreach ($row as $cell) {
+                if ($cell !== null && $cell !== '') {
+                    $values[] = (string) $cell;
+                }
+            }
+        }
+
+        return $values;
+    }
+
+    public function test_export_progress_jurnal_summary_semua_kelas(): void
+    {
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.jurnal.export', [
+            'semester_id' => $this->semester->id,
+        ]);
+
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertContains('PROGRESS JURNAL — SEMUA KELAS', $values);
+        $this->assertContains('BQ 1', $values);
+        $this->assertContains('Ust. Test', $values);
+    }
+
+    public function test_export_progress_jurnal_detail_kelas(): void
+    {
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.jurnal.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertContains('PROGRESS JURNAL — BQ 1', $values);
+        $this->assertContains('2526001', $values);
+        $this->assertContains('Siswa A', $values);
+        $this->assertContains('2526002', $values);
+        $this->assertContains('Siswa B', $values);
+    }
+
+    public function test_export_progress_absensi_summary_semua_kelas(): void
+    {
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.absensi.export', [
+            'semester_id' => $this->semester->id,
+        ]);
+
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertContains('PROGRESS ABSENSI — SEMUA KELAS', $values);
+        $this->assertContains('BQ 1', $values);
+    }
+
+    public function test_export_progress_absensi_detail_kelas(): void
+    {
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.absensi.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertContains('PROGRESS ABSENSI — BQ 1', $values);
+        $this->assertContains('2526001', $values);
+        $this->assertContains('Dinilai', $values);
+    }
+
+    public function test_export_monitoring_guru(): void
+    {
+        $spreadsheet = $this->loadSpreadsheet('admin.monitoring.guru.export');
+
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertContains('MONITORING GURU — PENGISIAN JURNAL', $values);
+        $this->assertContains('Ust. Test', $values);
+        $this->assertContains('BQ 1', $values);
+    }
+
+    public function test_export_jurnal_bulanan_semua_bulan(): void
+    {
+        $spreadsheet = $this->loadSpreadsheet('admin.jurnal-bulanan.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertContains('REKAP JURNAL — BQ 1', $values);
+        $this->assertContains('Rencana', $values);
+        // 5 pertemuan jurnal (2 Okt + 3 Nov) → 5 baris data dengan tanggal
+        $sheet = $spreadsheet->getSheet(0);
+        $tanggalCount = 0;
+        foreach ($sheet->toArray() as $row) {
+            if (isset($row[1]) && preg_match('#^\d{2}/\d{2}/\d{4}$#', (string) $row[1])) {
+                $tanggalCount++;
+            }
+        }
+        $this->assertSame(5, $tanggalCount);
+    }
+
+    public function test_export_jurnal_bulanan_per_bulan(): void
+    {
+        $response = $this->actingAs($this->admin)->get(route('admin.jurnal-bulanan.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+            'bulan' => '11',
+        ]));
+
+        $response->assertOk();
+        $this->assertStringContainsString(
+            'rekap_jurnal_bq_1_2026-11.xlsx',
+            $response->headers->get('content-disposition')
+        );
+    }
+
+    public function test_export_tanpa_semester_ditolak(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('admin.progress.jurnal.export'))
+            ->assertSessionHas('error');
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.jurnal-bulanan.export'))
+            ->assertSessionHas('error');
+    }
+
+    public function test_guru_tidak_bisa_akses_export(): void
+    {
+        foreach (['admin.progress.jurnal.export', 'admin.progress.absensi.export', 'admin.monitoring.guru.export'] as $routeName) {
+            $this->actingAs($this->userGuru)
+                ->get(route($routeName))
+                ->assertForbidden();
+        }
+    }
+}

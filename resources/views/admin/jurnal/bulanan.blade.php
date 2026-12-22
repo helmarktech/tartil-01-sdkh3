@@ -44,6 +44,12 @@
                     @endforeach
                 </select>
             </div>
+            @if($semesterId && $kelasId)
+            <div class="form-group" style="margin-bottom: 0;">
+                <label class="form-label" style="font-size: 12px;">&nbsp;</label>
+                <a href="{{ route('admin.jurnal-bulanan.export', ['semester_id' => $semesterId, 'kelas_id' => $kelasId, 'bulan' => $bulan]) }}" class="btn-tartil-outline" style="font-size: 13px; text-decoration: none; white-space: nowrap; display: block;" title="Download rekap jurnal periode terpilih">Export Excel</a>
+            </div>
+            @endif
         </form>
     </div>
 

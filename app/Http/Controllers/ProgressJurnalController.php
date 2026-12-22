@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\SimpleTableExport;
 use App\Models\Guru;
 use App\Models\JurnalHarian;
 use App\Models\Kelas;
@@ -70,112 +71,129 @@ class ProgressJurnalController extends Controller
 
         // Step 4: Detail per Kelas
         if ($step === 'kelas' && $kelasId) {
-            $semester = Semester::find($semesterId);
-            $kelas = Kelas::with('guru')->findOrFail($kelasId);
+            $data = $this->buildDetailKelasJurnal((int) $semesterId, (int) $kelasId);
 
-            // Ambil siswa dari snapshot + jurnal
-            $siswaIdsSemester = SemesterSiswa::where('semester_id', $semesterId)
+            return view('admin.progress.jurnal', [
+                'step' => $step, 'ta' => $ta, 'semesterId' => $semesterId, 'guruId' => $guruId,
+                'semester' => $data['semester'], 'kelas' => $data['kelas'],
+                'detailSiswa' => $data['detailSiswa'], 'progressKelas' => $data['progressKelas'],
+            ]);
+        }
+
+        return redirect()->route('admin.progress.jurnal');
+    }
+
+    /**
+     * Bangun detail progress jurnal per siswa untuk satu kelas+semester.
+     * Dipakai oleh progressJurnal (tampilan) dan progressJurnalExport (Excel).
+     */
+    private function buildDetailKelasJurnal(int $semesterId, int $kelasId): array
+    {
+        $semester = Semester::find($semesterId);
+        $kelas = Kelas::with('guru')->findOrFail($kelasId);
+
+        // Ambil siswa dari snapshot + jurnal
+        $siswaIdsSemester = SemesterSiswa::where('semester_id', $semesterId)
+            ->where('kelas_id', $kelasId)
+            ->pluck('siswa_id')
+            ->unique()
+            ->toArray();
+
+        $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
+            ->where('semester_id', $semesterId)
+            ->distinct('siswa_id')
+            ->pluck('siswa_id')
+            ->toArray();
+
+        $siswaIds = array_unique(array_merge($siswaIdsSemester, $siswaIdsJurnal));
+        $siswas = Siswa::whereIn('id', $siswaIds)
+            ->orderBy('nama')
+            ->get();
+
+        // Hitung progress kelas DULU (diperlukan untuk perhitungan persentase siswa reguler)
+        $progressKelas = $this->hitungProgressJurnal($kelasId, [$semesterId]);
+
+        // Detail jurnal per siswa (dengan penyesuaian siswa mutasi)
+        $detailSiswa = [];
+
+        $semesterMulai = $semester->tanggal_mulai ?? $semester->tahunAjaran?->tanggal_mulai ?? now()->startOfYear();
+        $awalHitung = $kelas->getAwalHitungHari($semesterMulai);
+        $endDate = min(Carbon::parse($semester->tanggal_selesai ?? now()), now());
+        $hariLiburList = $kelas->liburs()
+            ->whereBetween('tanggal', [$awalHitung, $endDate])
+            ->pluck('tanggal')
+            ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
+            ->toArray();
+
+        // Total pertemuan kelas = unik tanggal aktif/non-libur yang sudah ada jurnal (sama untuk semua siswa)
+        $totalHariKelas = JurnalHarian::where('kelas_id', $kelasId)
+            ->where('semester_id', $semesterId)
+            ->distinct('tanggal')
+            ->pluck('tanggal')
+            ->filter(function ($t) use ($awalHitung, $endDate, $hariLiburList) {
+                $tgl = Carbon::parse($t);
+
+                return $tgl->between($awalHitung, $endDate)
+                    && $this->isHariAktif($tgl)
+                    && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
+            })
+            ->count();
+
+        foreach ($siswas as $siswa) {
+            $jurnalRows = JurnalHarian::where('siswa_id', $siswa->id)
+                ->where('semester_id', $semesterId)
                 ->where('kelas_id', $kelasId)
-                ->pluck('siswa_id')
-                ->unique()
-                ->toArray();
-
-            $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
-                ->where('semester_id', $semesterId)
-                ->distinct('siswa_id')
-                ->pluck('siswa_id')
-                ->toArray();
-
-            $siswaIds = array_unique(array_merge($siswaIdsSemester, $siswaIdsJurnal));
-            $siswas = Siswa::whereIn('id', $siswaIds)
-                ->orderBy('nama')
-                ->get();
-
-            // Hitung progress kelas DULU (diperlukan untuk perhitungan persentase siswa reguler)
-            $progressKelas = $this->hitungProgressJurnal($kelasId, [$semesterId]);
-
-            // Detail jurnal per siswa (dengan penyesuaian siswa mutasi)
-            $semester = Semester::find($semesterId);
-            $detailSiswa = [];
-
-            $semesterMulai = $semester->tanggal_mulai ?? $semester->tahunAjaran?->tanggal_mulai ?? now()->startOfYear();
-            $awalHitung = $kelas->getAwalHitungHari($semesterMulai);
-            $endDate = min(Carbon::parse($semester->tanggal_selesai ?? now()), now());
-            $hariLiburList = $kelas->liburs()
-                ->whereBetween('tanggal', [$awalHitung, $endDate])
-                ->pluck('tanggal')
-                ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
-                ->toArray();
-
-            // Total pertemuan kelas = unik tanggal aktif/non-libur yang sudah ada jurnal (sama untuk semua siswa)
-            $totalHariKelas = JurnalHarian::where('kelas_id', $kelasId)
-                ->where('semester_id', $semesterId)
-                ->distinct('tanggal')
-                ->pluck('tanggal')
-                ->filter(function ($t) use ($awalHitung, $endDate, $hariLiburList) {
-                    $tgl = Carbon::parse($t);
+                ->get()
+                ->filter(function ($j) use ($awalHitung, $endDate, $hariLiburList) {
+                    $tgl = Carbon::parse($j->tanggal);
 
                     return $tgl->between($awalHitung, $endDate)
                         && $this->isHariAktif($tgl)
                         && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
-                })
-                ->count();
+                });
 
-            foreach ($siswas as $siswa) {
-                $jurnalRows = JurnalHarian::where('siswa_id', $siswa->id)
-                    ->where('semester_id', $semesterId)
-                    ->where('kelas_id', $kelasId)
-                    ->get()
-                    ->filter(function ($j) use ($awalHitung, $endDate, $hariLiburList) {
-                        $tgl = Carbon::parse($j->tanggal);
+            $countB = $jurnalRows->where('penilaian', 'B')->count();
+            $countC = $jurnalRows->where('penilaian', 'C')->count();
+            $countK = $jurnalRows->where('penilaian', 'K')->count();
+            $hadirDinilai = $countB + $countC + $countK;
 
-                        return $tgl->between($awalHitung, $endDate)
-                            && $this->isHariAktif($tgl)
-                            && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
-                    });
+            // Total pertemuan yang ditampilkan sama untuk semua siswa (total pertemuan kelas)
+            $totalHari = $totalHariKelas;
 
-                $countB = $jurnalRows->where('penilaian', 'B')->count();
-                $countC = $jurnalRows->where('penilaian', 'C')->count();
-                $countK = $jurnalRows->where('penilaian', 'K')->count();
-                $hadirDinilai = $countB + $countC + $countK;
-
-                // Total pertemuan yang ditampilkan sama untuk semua siswa (total pertemuan kelas)
-                $totalHari = $totalHariKelas;
-
-                // Penyesuaian target untuk siswa mutasi
-                $targetDinamis = null;
-                $persenSiswa = 0;
-                if ($siswa->isMutasi && $semester) {
-                    $targetDinamis = $siswa->getTargetPertemuanDinamis($semester);
-                    if ($targetDinamis && $targetDinamis > 0) {
-                        $persenSiswa = min(100, round(($hadirDinilai / $targetDinamis) * 100));
-                    }
-                } else {
-                    // Siswa reguler: persentase dari total pertemuan kelas
-                    $persenSiswa = $totalHariKelas > 0
-                        ? min(100, round(($hadirDinilai / $totalHariKelas) * 100))
-                        : 0;
+            // Penyesuaian target untuk siswa mutasi
+            $targetDinamis = null;
+            $persenSiswa = 0;
+            if ($siswa->isMutasi && $semester) {
+                $targetDinamis = $siswa->getTargetPertemuanDinamis($semester);
+                if ($targetDinamis && $targetDinamis > 0) {
+                    $persenSiswa = min(100, round(($hadirDinilai / $targetDinamis) * 100));
                 }
-
-                $detailSiswa[] = [
-                    'siswa' => $siswa,
-                    'total' => $totalHari,
-                    'B' => $countB,
-                    'C' => $countC,
-                    'K' => $countK,
-                    'is_mutasi' => $siswa->isMutasi,
-                    'tanggal_masuk' => $siswa->tanggal_masuk_kelas_tartil,
-                    'target_dinamis' => $targetDinamis,
-                    'persen_siswa' => $persenSiswa,
-                ];
+            } else {
+                // Siswa reguler: persentase dari total pertemuan kelas
+                $persenSiswa = $totalHariKelas > 0
+                    ? min(100, round(($hadirDinilai / $totalHariKelas) * 100))
+                    : 0;
             }
 
-            return view('admin.progress.jurnal', compact(
-                'step', 'ta', 'semesterId', 'semester', 'guruId', 'kelas', 'detailSiswa', 'progressKelas'
-            ));
+            $detailSiswa[] = [
+                'siswa' => $siswa,
+                'total' => $totalHari,
+                'B' => $countB,
+                'C' => $countC,
+                'K' => $countK,
+                'is_mutasi' => $siswa->isMutasi,
+                'tanggal_masuk' => $siswa->tanggal_masuk_kelas_tartil,
+                'target_dinamis' => $targetDinamis,
+                'persen_siswa' => $persenSiswa,
+            ];
         }
 
-        return redirect()->route('admin.progress.jurnal');
+        return [
+            'semester' => $semester,
+            'kelas' => $kelas,
+            'detailSiswa' => $detailSiswa,
+            'progressKelas' => $progressKelas,
+        ];
     }
 
     // ═══════════════════════════════════════════════════
@@ -232,76 +250,94 @@ class ProgressJurnalController extends Controller
 
         // Step 4: Detail per Kelas
         if ($step === 'kelas' && $kelasId) {
-            $semester = Semester::find($semesterId);
-            $kelas = Kelas::with('guru')->findOrFail($kelasId);
+            $data = $this->buildDetailKelasAbsensi((int) $semesterId, (int) $kelasId);
 
-            $siswaIdsSemester = SemesterSiswa::where('semester_id', $semesterId)
-                ->where('kelas_id', $kelasId)
-                ->pluck('siswa_id')
-                ->unique()
-                ->toArray();
-
-            $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
-                ->where('semester_id', $semesterId)
-                ->distinct('siswa_id')
-                ->pluck('siswa_id')
-                ->toArray();
-
-            $siswaIds = array_unique(array_merge($siswaIdsSemester, $siswaIdsJurnal));
-            $siswas = Siswa::whereIn('id', $siswaIds)
-                ->orderBy('nama')
-                ->get();
-
-            $detailSiswa = [];
-
-            $semesterMulai = $semester->tanggal_mulai ?? $semester->tahunAjaran?->tanggal_mulai ?? now()->startOfYear();
-            $awalHitung = $kelas->getAwalHitungHari($semesterMulai);
-            $endDate = min(Carbon::parse($semester->tanggal_selesai ?? now()), now());
-            $hariLiburList = $kelas->liburs()
-                ->whereBetween('tanggal', [$awalHitung, $endDate])
-                ->pluck('tanggal')
-                ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
-                ->toArray();
-
-            foreach ($siswas as $siswa) {
-                $jurnalRows = JurnalHarian::where('siswa_id', $siswa->id)
-                    ->where('semester_id', $semesterId)
-                    ->where('kelas_id', $kelasId)
-                    ->get()
-                    ->filter(function ($j) use ($awalHitung, $endDate, $hariLiburList) {
-                        $tgl = Carbon::parse($j->tanggal);
-
-                        return $tgl->between($awalHitung, $endDate)
-                            && $this->isHariAktif($tgl)
-                            && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
-                    });
-
-                $totalEntry = $jurnalRows->count();
-                $dinilai = $jurnalRows->whereNotNull('penilaian')->count();
-
-                $belum = $totalEntry - $dinilai;
-
-                // Penyesuaian untuk siswa mutasi: totalEntry sudah otomatis
-                // lebih kecil karena jurnal sebelum tanggal masuk tidak ada
-                $detailSiswa[] = [
-                    'siswa' => $siswa,
-                    'total' => $totalEntry,
-                    'dinilai' => $dinilai,
-                    'belum' => $belum,
-                    'persen' => $totalEntry > 0 ? round(($dinilai / $totalEntry) * 100) : 0,
-                    'is_mutasi' => $siswa->isMutasi,
-                    'tanggal_masuk' => $siswa->tanggal_masuk_kelas_tartil,
-                ];
-            }
-
-            $progressKelas = $this->hitungProgressAbsensi($kelasId, [$semesterId]);
-
-            return view('admin.progress.absensi', compact(
-                'step', 'ta', 'semesterId', 'semester', 'guruId', 'kelas', 'detailSiswa', 'progressKelas'
-            ));
+            return view('admin.progress.absensi', [
+                'step' => $step, 'ta' => $ta, 'semesterId' => $semesterId, 'guruId' => $guruId,
+                'semester' => $data['semester'], 'kelas' => $data['kelas'],
+                'detailSiswa' => $data['detailSiswa'], 'progressKelas' => $data['progressKelas'],
+            ]);
         }
 
         return redirect()->route('admin.progress.absensi');
+    }
+
+    /**
+     * Bangun detail progress absensi per siswa untuk satu kelas+semester.
+     * Dipakai oleh progressAbsensi (tampilan) dan progressAbsensiExport (Excel).
+     */
+    private function buildDetailKelasAbsensi(int $semesterId, int $kelasId): array
+    {
+        $semester = Semester::find($semesterId);
+        $kelas = Kelas::with('guru')->findOrFail($kelasId);
+
+        $siswaIdsSemester = SemesterSiswa::where('semester_id', $semesterId)
+            ->where('kelas_id', $kelasId)
+            ->pluck('siswa_id')
+            ->unique()
+            ->toArray();
+
+        $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
+            ->where('semester_id', $semesterId)
+            ->distinct('siswa_id')
+            ->pluck('siswa_id')
+            ->toArray();
+
+        $siswaIds = array_unique(array_merge($siswaIdsSemester, $siswaIdsJurnal));
+        $siswas = Siswa::whereIn('id', $siswaIds)
+            ->orderBy('nama')
+            ->get();
+
+        $detailSiswa = [];
+
+        $semesterMulai = $semester->tanggal_mulai ?? $semester->tahunAjaran?->tanggal_mulai ?? now()->startOfYear();
+        $awalHitung = $kelas->getAwalHitungHari($semesterMulai);
+        $endDate = min(Carbon::parse($semester->tanggal_selesai ?? now()), now());
+        $hariLiburList = $kelas->liburs()
+            ->whereBetween('tanggal', [$awalHitung, $endDate])
+            ->pluck('tanggal')
+            ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
+            ->toArray();
+
+        foreach ($siswas as $siswa) {
+            $jurnalRows = JurnalHarian::where('siswa_id', $siswa->id)
+                ->where('semester_id', $semesterId)
+                ->where('kelas_id', $kelasId)
+                ->get()
+                ->filter(function ($j) use ($awalHitung, $endDate, $hariLiburList) {
+                    $tgl = Carbon::parse($j->tanggal);
+
+                    return $tgl->between($awalHitung, $endDate)
+                        && $this->isHariAktif($tgl)
+                        && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
+                });
+
+            $totalEntry = $jurnalRows->count();
+            $dinilai = $jurnalRows->whereNotNull('penilaian')->count();
+
+            $belum = $totalEntry - $dinilai;
+
+            // Penyesuaian untuk siswa mutasi: totalEntry sudah otomatis
+            // lebih kecil karena jurnal sebelum tanggal masuk tidak ada
+            $detailSiswa[] = [
+                'siswa' => $siswa,
+                'total' => $totalEntry,
+                'dinilai' => $dinilai,
+                'belum' => $belum,
+                'persen' => $totalEntry > 0 ? round(($dinilai / $totalEntry) * 100) : 0,
+                'is_mutasi' => $siswa->isMutasi,
+                'tanggal_masuk' => $siswa->tanggal_masuk_kelas_tartil,
+            ];
+        }
+
+        $progressKelas = $this->hitungProgressAbsensi($kelasId, [$semesterId]);
+
+        return [
+            'semester' => $semester,
+            'kelas' => $kelas,
+            'detailSiswa' => $detailSiswa,
+            'progressKelas' => $progressKelas,
+        ];
     }
 
     // ═══════════════════════════════════════════════════
@@ -328,7 +364,7 @@ class ProgressJurnalController extends Controller
                 ->groupBy(fn ($l) => $l->tanggal->format('Y-m-d'))
                 ->map(function ($items, $tgl) {
                     return [
-                        'tanggal' => \Carbon\Carbon::parse($tgl),
+                        'tanggal' => Carbon::parse($tgl),
                         'keterangan' => $items->first()->keterangan,
                         'jumlah_kelas' => $items->count(),
                         'contoh_kelas' => $items->first()->kelas?->nama ?? '-',
@@ -427,7 +463,7 @@ class ProgressJurnalController extends Controller
 
         $count = KelasLibur::whereDate('tanggal', $tanggal)->delete();
 
-        return back()->with('success', "{$count} tanda libur pada tanggal " . \Carbon\Carbon::parse($tanggal)->format('d/m/Y') . ' berhasil dihapus.');
+        return back()->with('success', "{$count} tanda libur pada tanggal ".Carbon::parse($tanggal)->format('d/m/Y').' berhasil dihapus.');
     }
 
     // ═══════════════════════════════════════════════════
@@ -446,13 +482,220 @@ class ProgressJurnalController extends Controller
      */
     public function monitoringGuru(Request $request)
     {
+        $data = $this->buildMonitoringGuruData();
+
+        return view('admin.monitoring.guru', [
+            'semesterAktif' => $data['semesterAktif'],
+            'dataGuru' => $data['dataGuru'],
+            'ringkasan' => $data['ringkasan'],
+        ]);
+    }
+
+    // ═══════════════════════════════════════════════════
+    // EXPORT EXCEL — MONITORING & REKAP
+    // ═══════════════════════════════════════════════════
+
+    /**
+     * Export Progress Jurnal: detail per siswa (jika kelas_id) atau ringkasan semua kelas.
+     */
+    public function progressJurnalExport(Request $request)
+    {
+        $semesterId = $request->get('semester_id');
+        $kelasId = $request->get('kelas_id');
+
+        $semester = $semesterId ? Semester::find($semesterId) : null;
+        if (! $semester) {
+            return back()->with('error', 'Pilih semester terlebih dahulu untuk export.');
+        }
+
+        if ($kelasId) {
+            $data = $this->buildDetailKelasJurnal((int) $semesterId, (int) $kelasId);
+            $kelas = $data['kelas'];
+
+            $rows = [];
+            foreach ($data['detailSiswa'] as $i => $d) {
+                $rows[] = [
+                    $i + 1,
+                    $d['siswa']->nis ?? '-',
+                    $d['siswa']->nama.($d['siswa']->status !== 'aktif' ? ' ('.$d['siswa']->status.')' : ''),
+                    $d['is_mutasi'] ? 'Mutasi'.($d['target_dinamis'] ? ' (target '.$d['target_dinamis'].')' : '') : '-',
+                    $d['total'],
+                    $d['B'],
+                    $d['C'],
+                    $d['K'],
+                    $d['persen_siswa'].'%',
+                ];
+            }
+
+            $export = new SimpleTableExport(
+                'PROGRESS JURNAL — '.strtoupper($kelas->nama),
+                [
+                    'Guru: '.($kelas->guru->nama ?? '-').' | Semester: '.$semester->nama,
+                    'Progress kelas: '.$data['progressKelas']['tanggal_terisi'].'/'.$data['progressKelas']['target'].' pertemuan ('.$data['progressKelas']['persen'].'%)'.($data['progressKelas']['hari_libur'] > 0 ? ' | '.$data['progressKelas']['hari_libur'].' hari libur' : ''),
+                ],
+                ['No', 'NIS', 'Nama Siswa', 'Ket', 'Pertemuan', 'B', 'C', 'K', '%'],
+                $rows,
+                [5, 10, 28, 20, 12, 6, 6, 6, 8]
+            );
+            $filename = 'progress_jurnal_'.str_replace(' ', '_', strtolower($kelas->nama)).'.xlsx';
+        } else {
+            $kelasList = Kelas::where('status', 'aktif')->with('guru')->orderBy('nama')->get();
+
+            $rows = [];
+            $no = 1;
+            foreach ($kelasList as $kelas) {
+                $p = $this->hitungProgressJurnal($kelas->id, [(int) $semesterId]);
+                $rows[] = [
+                    $no++,
+                    $kelas->nama,
+                    $kelas->guru->nama ?? '-',
+                    $p['tanggal_terisi'].'/'.$p['target'],
+                    $p['hari_libur'],
+                    $p['persen'].'%',
+                ];
+            }
+
+            $export = new SimpleTableExport(
+                'PROGRESS JURNAL — SEMUA KELAS',
+                ['Semester: '.$semester->nama.' ('.$semester->tanggal_mulai->format('d/m/Y').' - '.$semester->tanggal_selesai->format('d/m/Y').')'],
+                ['No', 'Kelas', 'Guru', 'Terisi/Target', 'Hari Libur', 'Progress'],
+                $rows,
+                [5, 16, 24, 14, 10, 10]
+            );
+            $filename = 'progress_jurnal_semua_kelas_'.str_replace(['/', ' '], ['_', '_'], strtolower($semester->nama)).'.xlsx';
+        }
+
+        return SimpleTableExport::downloadXlsx($export->export(), $filename);
+    }
+
+    /**
+     * Export Progress Absensi: detail per siswa (jika kelas_id) atau ringkasan semua kelas.
+     */
+    public function progressAbsensiExport(Request $request)
+    {
+        $semesterId = $request->get('semester_id');
+        $kelasId = $request->get('kelas_id');
+
+        $semester = $semesterId ? Semester::find($semesterId) : null;
+        if (! $semester) {
+            return back()->with('error', 'Pilih semester terlebih dahulu untuk export.');
+        }
+
+        if ($kelasId) {
+            $data = $this->buildDetailKelasAbsensi((int) $semesterId, (int) $kelasId);
+            $kelas = $data['kelas'];
+
+            $rows = [];
+            foreach ($data['detailSiswa'] as $i => $d) {
+                $rows[] = [
+                    $i + 1,
+                    $d['siswa']->nis ?? '-',
+                    $d['siswa']->nama.($d['siswa']->status !== 'aktif' ? ' ('.$d['siswa']->status.')' : ''),
+                    $d['is_mutasi'] ? 'Mutasi' : '-',
+                    $d['total'],
+                    $d['dinilai'],
+                    $d['belum'],
+                    $d['persen'].'%',
+                ];
+            }
+
+            $export = new SimpleTableExport(
+                'PROGRESS ABSENSI — '.strtoupper($kelas->nama),
+                [
+                    'Guru: '.($kelas->guru->nama ?? '-').' | Semester: '.$semester->nama,
+                    'Terisi: '.$data['progressKelas']['terisi'].' dari '.$data['progressKelas']['total_slot'].' slot ('.$data['progressKelas']['persen'].'%)',
+                ],
+                ['No', 'NIS', 'Nama Siswa', 'Ket', 'Total Entry', 'Dinilai', 'Belum', '%'],
+                $rows,
+                [5, 10, 28, 12, 12, 10, 8, 8]
+            );
+            $filename = 'progress_absensi_'.str_replace(' ', '_', strtolower($kelas->nama)).'.xlsx';
+        } else {
+            $kelasList = Kelas::where('status', 'aktif')->with('guru')->orderBy('nama')->get();
+
+            $rows = [];
+            $no = 1;
+            foreach ($kelasList as $kelas) {
+                $p = $this->hitungProgressAbsensi($kelas->id, [(int) $semesterId]);
+                $rows[] = [
+                    $no++,
+                    $kelas->nama,
+                    $kelas->guru->nama ?? '-',
+                    $p['jumlah_siswa'],
+                    $p['jumlah_hari'],
+                    $p['terisi'],
+                    $p['total_slot'],
+                    $p['persen'].'%',
+                ];
+            }
+
+            $export = new SimpleTableExport(
+                'PROGRESS ABSENSI — SEMUA KELAS',
+                ['Semester: '.$semester->nama.' ('.$semester->tanggal_mulai->format('d/m/Y').' - '.$semester->tanggal_selesai->format('d/m/Y').')'],
+                ['No', 'Kelas', 'Guru', 'Jml Siswa', 'Hari Efektif', 'Terisi', 'Total Slot', 'Progress'],
+                $rows,
+                [5, 16, 24, 10, 12, 10, 11, 10]
+            );
+            $filename = 'progress_absensi_semua_kelas_'.str_replace(['/', ' '], ['_', '_'], strtolower($semester->nama)).'.xlsx';
+        }
+
+        return SimpleTableExport::downloadXlsx($export->export(), $filename);
+    }
+
+    /**
+     * Export Monitoring Guru: rekapitulasi pengisian jurnal per guru per kelas.
+     */
+    public function monitoringGuruExport()
+    {
+        $data = $this->buildMonitoringGuruData();
+        if (! $data['semesterAktif']) {
+            return back()->with('error', 'Tidak ada semester aktif untuk export.');
+        }
+
+        $rows = [];
+        $no = 1;
+        foreach ($data['dataGuru'] as $guruData) {
+            foreach ($guruData['kelas'] as $k) {
+                $rows[] = [
+                    $no++,
+                    $guruData['nama'],
+                    $k['kelas']->nama,
+                    $k['jumlah_siswa'],
+                    $k['target_hari'],
+                    $k['terisi'],
+                    $k['kurang'],
+                    $k['persen'].'%',
+                    $k['terakhir'] ? Carbon::parse($k['terakhir'])->format('d/m/Y') : '-',
+                ];
+            }
+        }
+
+        $export = new SimpleTableExport(
+            'MONITORING GURU — PENGISIAN JURNAL',
+            [
+                'Semester: '.$data['semesterAktif']->nama,
+                'Hari kerja: '.$data['ringkasan']['hari_kerja'].' | Hari libur: '.$data['ringkasan']['total_hari_libur'].' | Kelas tertinggal: '.$data['ringkasan']['total_kelas_kurang'].' ('.$data['ringkasan']['total_hari_kurang'].' hari belum terisi)',
+            ],
+            ['No', 'Guru', 'Kelas', 'Jml Siswa', 'Target Hari', 'Terisi', 'Kurang', 'Progress', 'Terakhir Input'],
+            $rows,
+            [5, 22, 14, 10, 11, 8, 8, 10, 14]
+        );
+
+        return SimpleTableExport::downloadXlsx(
+            $export->export(),
+            'monitoring_guru_'.now()->format('Ymd').'.xlsx'
+        );
+    }
+
+    /**
+     * Bangun data monitoring pengisian jurnal per guru untuk semester aktif.
+     * Dipakai oleh monitoringGuru (tampilan) dan monitoringGuruExport (Excel).
+     */
+    private function buildMonitoringGuruData(): array
+    {
         $semesterAktif = Semester::aktif()->first();
         if (! $semesterAktif) {
-            return view('admin.monitoring.guru', [
-                'semesterAktif' => null,
-                'dataGuru' => collect(),
-                'ringkasan' => [],
-            ]);
+            return ['semesterAktif' => null, 'dataGuru' => collect(), 'ringkasan' => []];
         }
 
         $endDate = min($semesterAktif->tanggal_selesai, now());
@@ -489,7 +732,7 @@ class ProgressJurnalController extends Controller
             $hariLiburList = $kelas->liburs()
                 ->whereBetween('tanggal', [$awalHitung, $endDate])
                 ->pluck('tanggal')
-                ->map(fn ($t) => \Carbon\Carbon::parse($t)->format('Y-m-d'))
+                ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
                 ->toArray();
 
             // Distinct tanggal jurnal yang sudah ada untuk kelas ini,
@@ -500,11 +743,11 @@ class ProgressJurnalController extends Controller
                 ->pluck('tanggal');
 
             $tanggalTerisi = $tanggalJurnal->map(function ($t) {
-                return \Carbon\Carbon::parse($t)->format('Y-m-d');
+                return Carbon::parse($t)->format('Y-m-d');
             });
 
             $terisi = $tanggalJurnal->filter(function ($t) use ($awalHitung, $endDate, $hariLiburList) {
-                $tgl = \Carbon\Carbon::parse($t);
+                $tgl = Carbon::parse($t);
 
                 return $tgl->between($awalHitung, $endDate)
                     && $this->isHariAktif($tgl)
@@ -570,7 +813,7 @@ class ProgressJurnalController extends Controller
             'total_hari_kurang' => $totalHariKurang,
         ];
 
-        return view('admin.monitoring.guru', compact('semesterAktif', 'dataGuru', 'ringkasan'));
+        return ['semesterAktif' => $semesterAktif, 'dataGuru' => $dataGuru, 'ringkasan' => $ringkasan];
     }
 
     /**
@@ -630,7 +873,7 @@ class ProgressJurnalController extends Controller
             $hariLiburList = $kelas->liburs()
                 ->whereBetween('tanggal', [$awalHitung, $endDate])
                 ->pluck('tanggal')
-                ->map(fn ($t) => \Carbon\Carbon::parse($t)->format('Y-m-d'))
+                ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
                 ->toArray();
 
             // Distinct tanggal jurnal yang hanya jatuh pada hari aktif dan bukan libur
@@ -639,7 +882,7 @@ class ProgressJurnalController extends Controller
                 ->distinct('tanggal')
                 ->pluck('tanggal')
                 ->filter(function ($t) use ($awalHitung, $endDate, $hariLiburList) {
-                    $tgl = \Carbon\Carbon::parse($t);
+                    $tgl = Carbon::parse($t);
 
                     return $tgl->between($awalHitung, $endDate)
                         && $this->isHariAktif($tgl)
@@ -708,7 +951,7 @@ class ProgressJurnalController extends Controller
             $hariLiburList = $kelas->liburs()
                 ->whereBetween('tanggal', [$awalHitung, $endDate])
                 ->pluck('tanggal')
-                ->map(fn ($t) => \Carbon\Carbon::parse($t)->format('Y-m-d'))
+                ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
                 ->toArray();
 
             // Total jurnal yang sudah terisi hanya pada hari aktif dan bukan libur
@@ -717,7 +960,7 @@ class ProgressJurnalController extends Controller
                 ->whereNotNull('penilaian')
                 ->get()
                 ->filter(function ($j) use ($awalHitung, $endDate, $hariLiburList) {
-                    $tgl = \Carbon\Carbon::parse($j->tanggal);
+                    $tgl = Carbon::parse($j->tanggal);
 
                     return $tgl->between($awalHitung, $endDate)
                         && $this->isHariAktif($tgl)
