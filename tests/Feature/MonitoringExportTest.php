@@ -7,6 +7,7 @@ use App\Models\JurnalHarian;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
 use App\Models\Semester;
+use App\Models\SemesterSiswa;
 use App\Models\Siswa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -230,5 +231,85 @@ class MonitoringExportTest extends TestCase
                 ->get(route($routeName))
                 ->assertForbidden();
         }
+    }
+
+    public function test_siswa_hantu_di_snapshot_tidak_muncul_di_progress(): void
+    {
+        // Siswa "hantu": anggota aktif kelas LAIN, tapi ada baris snapshot ke kelas ini
+        // (sisa perpindahan yang tidak meng-update semester_siswa) + tidak punya jurnal.
+        $kelasLain = Kelas::create([
+            'nama' => 'BQ 2', 'jenis' => 'BQ 2', 'mata_pelajaran' => 'Tartil',
+            'hari' => 'Selasa', 'jam_mulai' => '07:00:00', 'jam_selesai' => '09:00:00',
+            'status' => 'aktif',
+        ]);
+        $hantu = Siswa::create([
+            'nis' => '2526003', 'nama' => 'Siswa Hantu', 'no_hp' => '081111111113',
+            'password' => bcrypt('password'), 'jenis_kelamin' => 'L',
+            'kelas_reguler_id' => KelasReguler::first()->id, 'kelas_tartil_id' => $kelasLain->id,
+            'tanggal_masuk' => '2026-07-14', 'status' => 'aktif',
+        ]);
+        SemesterSiswa::create([
+            'semester_id' => $this->semester->id,
+            'siswa_id' => $hantu->id,
+            'kelas_id' => $this->kelas->id,
+            'status_siswa' => 'aktif',
+        ]);
+
+        // Detail absensi: siswa hantu tidak muncul
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.absensi.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+        $values = $this->sheetValues($spreadsheet);
+        $this->assertNotContains('Siswa Hantu', $values);
+
+        // Ringkasan: jumlah siswa slot tidak ikut membengkak (tetap 2)
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.absensi.export', [
+            'semester_id' => $this->semester->id,
+        ]);
+        foreach ($spreadsheet->getSheet(0)->toArray() as $row) {
+            if (($row[1] ?? null) === 'BQ 1') {
+                $this->assertEquals(2, $row[3]); // kolom Jml Siswa
+                break;
+            }
+        }
+
+        // Detail jurnal: siswa hantu juga tidak muncul
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.jurnal.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+        $this->assertNotContains('Siswa Hantu', $this->sheetValues($spreadsheet));
+    }
+
+    public function test_siswa_pindah_keluar_dengan_jurnal_tetap_muncul(): void
+    {
+        // Siswa pindah keluar: kelas_tartil_id sudah di kelas lain, tapi punya
+        // riwayat jurnal di kelas ini — historinya tidak boleh hilang.
+        $kelasLain = Kelas::create([
+            'nama' => 'BQ 2', 'jenis' => 'BQ 2', 'mata_pelajaran' => 'Tartil',
+            'hari' => 'Selasa', 'jam_mulai' => '07:00:00', 'jam_selesai' => '09:00:00',
+            'status' => 'aktif',
+        ]);
+        $pindah = Siswa::create([
+            'nis' => '2526004', 'nama' => 'Siswa Pindah', 'no_hp' => '081111111114',
+            'password' => bcrypt('password'), 'jenis_kelamin' => 'L',
+            'kelas_reguler_id' => KelasReguler::first()->id, 'kelas_tartil_id' => $kelasLain->id,
+            'tanggal_masuk' => '2026-07-14', 'status' => 'aktif',
+        ]);
+        JurnalHarian::create([
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+            'guru_id' => $this->kelas->guru_id,
+            'siswa_id' => $pindah->id,
+            'tanggal' => '2026-11-03',
+            'penilaian' => 'B',
+        ]);
+
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.absensi.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+        $this->assertContains('Siswa Pindah', $this->sheetValues($spreadsheet));
     }
 }

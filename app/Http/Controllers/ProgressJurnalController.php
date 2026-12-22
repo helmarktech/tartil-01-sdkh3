@@ -8,7 +8,6 @@ use App\Models\JurnalHarian;
 use App\Models\Kelas;
 use App\Models\KelasLibur;
 use App\Models\Semester;
-use App\Models\SemesterSiswa;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use Carbon\Carbon;
@@ -92,11 +91,14 @@ class ProgressJurnalController extends Controller
         $semester = Semester::find($semesterId);
         $kelas = Kelas::with('guru')->findOrFail($kelasId);
 
-        // Ambil siswa dari snapshot + jurnal
-        $siswaIdsSemester = SemesterSiswa::where('semester_id', $semesterId)
-            ->where('kelas_id', $kelasId)
-            ->pluck('siswa_id')
-            ->unique()
+        // Roster: anggota aktif kelas saat ini + siswa yang punya jurnal di kelas+semester ini.
+        // Snapshot semester_siswa TIDAK dipakai: snapshot tidak ikut ter-update saat
+        // perpindahan/penempatan sehingga menampilkan siswa "hantu" yang sudah pindah
+        // (0 entry, menurunkan persentase kelas). Siswa yang sudah pindah keluar tetap
+        // muncul lewat riwayat jurnal mereka.
+        $siswaIdsAktif = Siswa::where('kelas_tartil_id', $kelasId)
+            ->where('status', 'aktif')
+            ->pluck('id')
             ->toArray();
 
         $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
@@ -105,7 +107,7 @@ class ProgressJurnalController extends Controller
             ->pluck('siswa_id')
             ->toArray();
 
-        $siswaIds = array_unique(array_merge($siswaIdsSemester, $siswaIdsJurnal));
+        $siswaIds = array_unique(array_merge($siswaIdsAktif, $siswaIdsJurnal));
         $siswas = Siswa::whereIn('id', $siswaIds)
             ->orderBy('nama')
             ->get();
@@ -271,10 +273,12 @@ class ProgressJurnalController extends Controller
         $semester = Semester::find($semesterId);
         $kelas = Kelas::with('guru')->findOrFail($kelasId);
 
-        $siswaIdsSemester = SemesterSiswa::where('semester_id', $semesterId)
-            ->where('kelas_id', $kelasId)
-            ->pluck('siswa_id')
-            ->unique()
+        // Roster: anggota aktif kelas saat ini + siswa yang punya jurnal di kelas+semester ini.
+        // Snapshot semester_siswa TIDAK dipakai (tidak ikut ter-update saat perpindahan —
+        // menampilkan siswa "hantu" 0 entry dan menurunkan persentase kelas).
+        $siswaIdsAktif = Siswa::where('kelas_tartil_id', $kelasId)
+            ->where('status', 'aktif')
+            ->pluck('id')
             ->toArray();
 
         $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
@@ -283,7 +287,7 @@ class ProgressJurnalController extends Controller
             ->pluck('siswa_id')
             ->toArray();
 
-        $siswaIds = array_unique(array_merge($siswaIdsSemester, $siswaIdsJurnal));
+        $siswaIds = array_unique(array_merge($siswaIdsAktif, $siswaIdsJurnal));
         $siswas = Siswa::whereIn('id', $siswaIds)
             ->orderBy('nama')
             ->get();
@@ -921,14 +925,15 @@ class ProgressJurnalController extends Controller
         $semester = Semester::find($semesterIds[0] ?? null);
         $kelas = Kelas::find($kelasId);
 
-        // Ambil semua siswa yang terdaftar di kelas ini di semester ini
-        $siswaIds = SemesterSiswa::whereIn('semester_id', $semesterIds)
-            ->where('kelas_id', $kelasId)
-            ->distinct('siswa_id')
-            ->pluck('siswa_id')
+        // Roster: anggota aktif kelas saat ini + siswa yang punya jurnal di kelas+semester ini.
+        // Snapshot semester_siswa TIDAK dipakai (tidak ikut ter-update saat perpindahan —
+        // membuat total slot membengkak oleh siswa "hantu" 0 entry).
+        $siswaIds = Siswa::where('kelas_tartil_id', $kelasId)
+            ->where('status', 'aktif')
+            ->pluck('id')
             ->toArray();
 
-        // Juga ambil siswa yang punya jurnal (backup jika snapshot kosong)
+        // Siswa yang sudah pindah keluar tetap dihitung lewat riwayat jurnal mereka
         $siswaIdsJurnal = JurnalHarian::where('kelas_id', $kelasId)
             ->whereIn('semester_id', $semesterIds)
             ->distinct('siswa_id')
