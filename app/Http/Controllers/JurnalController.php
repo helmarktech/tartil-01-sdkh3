@@ -49,6 +49,7 @@ class JurnalController extends Controller
         $siswaList = collect();
         $jurnalKelas = null;
         $penilaianMap = collect();
+        $tanggalTerlewat = [];
 
         if ($kelasAktif) {
             // Siswa aktif di kelas ini
@@ -69,13 +70,17 @@ class JurnalController extends Controller
                 ->get()
                 ->keyBy('siswa_id');
             $penilaianMap = $penilaianExisting;
+
+            // Pengingat: tanggal jurnal yang terlewat/belum diisi
+            $tanggalTerlewat = $this->hitungTanggalTerlewat($kelasAktif, $semesterAktif);
         }
 
         $surats = Surat::orderBy('urutan')->get(['id', 'nama', 'jumlah_ayat']);
 
         return view('guru.jurnal.index', compact(
             'kelasList', 'kelasAktif', 'kelasId', 'tanggal',
-            'siswaList', 'jurnalKelas', 'penilaianMap', 'surats', 'semesterAktif'
+            'siswaList', 'jurnalKelas', 'penilaianMap', 'surats', 'semesterAktif',
+            'tanggalTerlewat'
         ));
     }
 
@@ -1133,6 +1138,49 @@ class JurnalController extends Controller
     /**
      * Cek apakah tanggal merupakan hari aktif pembelajaran (Senin-Kamis).
      */
+    /**
+     * Daftar tanggal jurnal yang belum diisi untuk sebuah kelas:
+     * hari aktif (Senin-Kamis), bukan hari libur kelas, dari awal hitung kelas
+     * sampai hari ini, yang belum punya baris jurnal sama sekali.
+     * Diurutkan dari yang terbaru agar guru melihat yang paling relevan dulu.
+     *
+     * @return array<int, Carbon>
+     */
+    private function hitungTanggalTerlewat(Kelas $kelas, Semester $semesterAktif): array
+    {
+        $semesterMulai = $semesterAktif->tanggal_mulai ?? $semesterAktif->tahunAjaran?->tanggal_mulai ?? now()->startOfYear();
+        $awalHitung = Carbon::parse($kelas->getAwalHitungHari($semesterMulai));
+        $batasAkhir = min(Carbon::parse($semesterAktif->tanggal_selesai), now());
+
+        if ($awalHitung->gt($batasAkhir)) {
+            return [];
+        }
+
+        $hariLiburList = $this->getHariLiburList($kelas->id, $awalHitung, Carbon::parse($batasAkhir));
+
+        $tanggalTerisi = JurnalHarian::where('kelas_id', $kelas->id)
+            ->where('semester_id', $semesterAktif->id)
+            ->distinct('tanggal')
+            ->pluck('tanggal')
+            ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
+            ->flip();
+
+        $terlewat = [];
+        $current = $awalHitung->copy();
+        while ($current->lte($batasAkhir)) {
+            $tStr = $current->format('Y-m-d');
+            if ($this->isHariAktif($current)
+                && ! in_array($tStr, $hariLiburList)
+                && ! $tanggalTerisi->has($tStr)
+            ) {
+                $terlewat[] = $current->copy();
+            }
+            $current->addDay();
+        }
+
+        return array_reverse($terlewat);
+    }
+
     private function isHariAktif($tanggal): bool
     {
         // dayOfWeek: 0=Minggu, 1=Senin, 2=Selasa, 3=Rabu, 4=Kamis, 5=Jumat, 6=Sabtu

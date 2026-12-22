@@ -36,6 +36,27 @@
     </div>
 
     @if($kelasAktif)
+    {{-- Pengingat: tanggal jurnal yang terlewat/belum diisi --}}
+    @if(count($tanggalTerlewat ?? []) > 0)
+    <div class="card-tartil" style="margin-bottom: 16px; padding: 16px 20px; border-left: 4px solid #B8860B; background: #FFF8E1;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+            <div style="font-size: 14px; font-weight: 600; color: #6B5E51;">
+                &#9888; {{ count($tanggalTerlewat) }} tanggal jurnal belum diisi
+            </div>
+            <div style="font-size: 11px; color: #856404;">Klik tanggal untuk langsung mengisi</div>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap; max-height: 96px; overflow-y: auto;">
+            @foreach($tanggalTerlewat as $tgl)
+            <a href="{{ route('guru.jurnal.index', ['kelas_id' => $kelasId, 'tanggal' => $tgl->format('Y-m-d')]) }}"
+               style="font-size: 11px; text-decoration: none; padding: 4px 10px; border-radius: 6px; background: #fff; border: 1px solid #e0d5c0; color: {{ $tgl->isToday() ? '#c62828' : '#6B5E51' }}; font-weight: {{ $tgl->isToday() ? '700' : '500' }};"
+               title="{{ $tgl->locale('id')->isoFormat('dddd, D MMMM YYYY') }}">
+                {{ $tgl->locale('id')->isoFormat('ddd, D MMM') }}
+            </a>
+            @endforeach
+        </div>
+    </div>
+    @endif
+
     {{-- Info Card --}}
     <div class="card-tartil" style="margin-bottom: 16px; padding: 20px;">
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px;">
