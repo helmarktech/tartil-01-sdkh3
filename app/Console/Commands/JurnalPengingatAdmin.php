@@ -2,12 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Models\JurnalHarian;
-use App\Models\Kelas;
-use App\Models\KelasLibur;
 use App\Models\Semester;
 use App\Models\User;
 use App\Notifications\GuruNotifikasi;
+use App\Services\RekapPengisianJurnal;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
@@ -16,7 +14,7 @@ class JurnalPengingatAdmin extends Command
 {
     protected $signature = 'jurnal:pengingat-admin {--tanggal= : Tanggal simulasi (Y-m-d), default hari ini}';
 
-    protected $description = 'Kirim rekap pengisian jurnal harian ke admin (total guru, guru belum mengisi beserta nama)';
+    protected $description = 'Kirim rekap pengisian jurnal harian ke admin (detail nama di dashboard)';
 
     public function handle(): int
     {
@@ -38,52 +36,19 @@ class JurnalPengingatAdmin extends Command
             return self::SUCCESS;
         }
 
-        $tanggalStr = $tanggal->format('Y-m-d');
-
-        // Kelas yang libur pada tanggal ini (dibebaskan dari kewajiban mengisi)
-        $kelasLiburIds = KelasLibur::whereDate('tanggal', $tanggalStr)->pluck('kelas_id')->all();
-
-        // Kelas yang sudah terisi jurnalnya pada tanggal ini
-        $kelasTerisiIds = JurnalHarian::whereDate('tanggal', $tanggalStr)
-            ->distinct()
-            ->pluck('kelas_id')
-            ->all();
-
-        $kelasAktif = Kelas::where('status', 'aktif')->with('guru')->get();
-
-        $belumPerGuru = []; // guru_id => ['nama' => ..., 'kelas' => [...]]
-        $jumlahKelasLibur = 0;
-        foreach ($kelasAktif as $kelas) {
-            if (in_array($kelas->id, $kelasLiburIds)) {
-                $jumlahKelasLibur++;
-
-                continue;
-            }
-            if (in_array($kelas->id, $kelasTerisiIds)) {
-                continue; // sudah mengisi
-            }
-            if (! $kelas->guru) {
-                continue; // kelas tanpa guru tidak dihitung
-            }
-            $belumPerGuru[$kelas->guru->id]['nama'] = $kelas->guru->nama;
-            $belumPerGuru[$kelas->guru->id]['kelas'][] = $kelas->nama;
-        }
-
-        $totalGuru = $kelasAktif->pluck('guru_id')->filter()->unique()->count();
-        $jumlahBelum = count($belumPerGuru);
-        $tanggalIndo = $tanggal->copy()->locale('id')->isoFormat('dddd, D MMMM YYYY');
+        $rekap = RekapPengisianJurnal::untukTanggal($tanggal);
+        $totalGuru = $rekap['totalGuru'];
+        $jumlahBelum = $rekap['jumlahBelum'];
+        $tanggalStr = $rekap['tanggalStr'];
 
         $judul = 'Pengisian Jurnal Harian — '.$tanggal->format('d/m/Y');
 
+        // Pesan sengaja ringkas — detail nama guru ditampilkan di dashboard admin
         if ($jumlahBelum > 0) {
-            $daftar = collect($belumPerGuru)
-                ->map(fn ($g) => $g['nama'].' ('.implode(', ', $g['kelas']).')')
-                ->implode('; ');
-            $pesan = "Dari {$totalGuru} guru tartil, {$jumlahBelum} guru BELUM mengisi jurnal hari ini ({$tanggalIndo}): {$daftar}.";
+            $pesan = "Dari {$totalGuru} guru tartil, {$jumlahBelum} guru belum mengisi jurnal hari ini. Lihat dashboard untuk detailnya.";
             $tipe = 'jurnal_belum';
         } else {
-            $pesan = "Seluruh {$totalGuru} guru tartil sudah mengisi jurnal hari ini ({$tanggalIndo})."
-                .($jumlahKelasLibur > 0 ? " {$jumlahKelasLibur} kelas libur." : '');
+            $pesan = "Seluruh {$totalGuru} guru tartil sudah mengisi jurnal hari ini.";
             $tipe = 'jurnal_lengkap';
         }
 
@@ -102,7 +67,7 @@ class JurnalPengingatAdmin extends Command
                 'jurnal_pengingat',
                 $judul,
                 $pesan,
-                '/admin/monitoring-guru'
+                '/admin/dashboard'
             ));
             $terkirim++;
         }

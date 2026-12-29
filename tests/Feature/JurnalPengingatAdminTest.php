@@ -97,10 +97,10 @@ class JurnalPengingatAdminTest extends TestCase
 
         $notif = $this->notifikasiAdmin()->first();
         $this->assertNotNull($notif, 'Notifikasi pengingat tidak terkirim ke admin');
-        $this->assertStringContainsString('1 guru BELUM mengisi', $notif->data['pesan']);
-        $this->assertStringContainsString('Guru Belum', $notif->data['pesan']);
-        $this->assertStringNotContainsString('Guru Sudah', $notif->data['pesan']);
-        $this->assertSame('/admin/monitoring-guru', $notif->data['url']);
+        // Pesan ringkas: hanya jumlah, tanpa daftar nama (detail pindah ke dashboard)
+        $this->assertStringContainsString('1 guru belum mengisi jurnal hari ini', $notif->data['pesan']);
+        $this->assertStringNotContainsString('Guru Belum', $notif->data['pesan']);
+        $this->assertSame('/admin/dashboard', $notif->data['url']);
     }
 
     public function test_dedup_tidak_kirim_dua_kali_untuk_tanggal_sama(): void
@@ -142,7 +142,6 @@ class JurnalPengingatAdminTest extends TestCase
         $this->assertNotNull($notif);
         // Kelas libur dibebaskan → semua guru dianggap sudah mengisi
         $this->assertStringContainsString('Seluruh 2 guru tartil sudah mengisi', $notif->data['pesan']);
-        $this->assertStringContainsString('1 kelas libur', $notif->data['pesan']);
     }
 
     public function test_halaman_dan_badge_notifikasi_admin(): void
@@ -158,5 +157,31 @@ class JurnalPengingatAdminTest extends TestCase
             ->get(route('admin.notifikasi.index'))
             ->assertOk()
             ->assertSee('Pengisian Jurnal Harian');
+    }
+
+    public function test_dashboard_menampilkan_detail_guru_belum_mengisi(): void
+    {
+        // Guru Sudah mengisi hari ini; Guru Belum tidak.
+        JurnalHarian::create([
+            'semester_id' => Semester::aktif()->first()->id,
+            'kelas_id' => $this->kelasSudah->id,
+            'guru_id' => $this->guruSudah->id,
+            'siswa_id' => $this->siswa->id,
+            'tanggal' => now()->toDateString(),
+            'penilaian' => 'B',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Pengisian Jurnal Hari Ini')
+            ->assertViewHas('jurnalHariIni', function ($data) {
+                if ($data['jumlahBelum'] !== 1 || $data['totalGuru'] !== 2) {
+                    return false;
+                }
+                $guru = collect($data['belumPerGuru'])->first();
+
+                return $guru['nama'] === 'Guru Belum' && $guru['kelas'] === ['BQ 2'];
+            });
     }
 }

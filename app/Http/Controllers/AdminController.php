@@ -29,6 +29,7 @@ use App\Models\TahunAjaran;
 use App\Models\UjianMunaqosyah;
 use App\Models\User;
 use App\Services\JurnalSiswaService;
+use App\Services\RekapPengisianJurnal;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -79,7 +80,12 @@ class AdminController extends Controller
         $recentPerpindahan = PerpindahanKelas::with(['siswa', 'kelasLama', 'kelasBaru'])
             ->orderBy('created_at', 'desc')->limit(5)->get();
 
-        return view('admin.dashboard', compact('stats', 'rekapBQ', 'penyebaranKelas', 'recentPerpindahan'));
+        // Rekap pengisian jurnal hari ini (detail guru belum mengisi ditampilkan
+        // di dashboard; notifikasi 10 pagi hanya membawa pesan ringkas)
+        $jurnalHariIni = RekapPengisianJurnal::untukTanggal(now());
+        $jurnalHariIni['semesterBerjalan'] = (bool) $this->semesterBerjalan();
+
+        return view('admin.dashboard', compact('stats', 'rekapBQ', 'penyebaranKelas', 'recentPerpindahan', 'jurnalHariIni'));
     }
 
     // ============ GURU MANAGEMENT ============

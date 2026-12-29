@@ -39,6 +39,44 @@
         </div>
     </div>
 
+    {{-- Pengisian Jurnal Hari Ini --}}
+    <div class="card-tartil" style="margin-bottom: 24px; padding: 20px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+            <h2 style="font-size: 16px; font-weight: 600; margin: 0;">Pengisian Jurnal Hari Ini — {{ $jurnalHariIni['tanggal']->locale('id')->isoFormat('dddd, D MMMM YYYY') }}</h2>
+            <a href="{{ route('admin.monitoring.guru') }}" class="btn-tartil-outline" style="font-size: 12px; text-decoration: none;">Monitoring Guru</a>
+        </div>
+        @if(! $jurnalHariIni['semesterBerjalan'])
+        <div style="font-size: 13px; color: var(--text-muted);">Tidak ada semester berjalan — pengisian jurnal nonaktif.</div>
+        @elseif(! $jurnalHariIni['hariAktif'])
+        <div style="font-size: 13px; color: var(--text-muted);">Hari ini hari nonaktif (Jumat–Minggu) — tidak ada kewajiban mengisi jurnal.</div>
+        @else
+        @php
+            $sudahIsi = $jurnalHariIni['totalGuru'] - $jurnalHariIni['jumlahBelum'];
+            $persenIsi = $jurnalHariIni['totalGuru'] > 0 ? round(($sudahIsi / $jurnalHariIni['totalGuru']) * 100) : 100;
+        @endphp
+        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+            <div style="flex: 1; height: 8px; background: #f0ece4; border-radius: 4px; overflow: hidden;">
+                <div style="width: {{ $persenIsi }}%; height: 100%; background: {{ $persenIsi >= 80 ? '#5A7D5A' : ($persenIsi >= 50 ? '#B8860B' : '#C62828') }}; border-radius: 4px;"></div>
+            </div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">{{ $sudahIsi }}/{{ $jurnalHariIni['totalGuru'] }} guru</div>
+        </div>
+        @if($jurnalHariIni['jumlahBelum'] > 0)
+        <div style="font-size: 12px; font-weight: 600; color: #A85A52; margin-bottom: 8px;">Belum mengisi:</div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+            @foreach($jurnalHariIni['belumPerGuru'] as $g)
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 13px;">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: #C62828; flex-shrink: 0;"></span>
+                <span style="font-weight: 600; color: var(--text-primary);">{{ $g['nama'] }}</span>
+                <span style="color: var(--text-muted);">({{ implode(', ', $g['kelas']) }})</span>
+            </div>
+            @endforeach
+        </div>
+        @else
+        <div style="font-size: 13px; color: #5A7D5A; font-weight: 600;">✓ Seluruh guru sudah mengisi jurnal hari ini.{{ $jurnalHariIni['jumlahKelasLibur'] > 0 ? ' '.$jurnalHariIni['jumlahKelasLibur'].' kelas libur.' : '' }}</div>
+        @endif
+        @endif
+    </div>
+
     {{-- Rekap Siswa per Jenis Kelas (BQ) --}}
     @if($rekapBQ->count() > 0)
     <div style="margin-bottom: 24px;">
