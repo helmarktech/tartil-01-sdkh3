@@ -888,7 +888,7 @@ class PenilaianRaporInternalController extends Controller
             'REKAP NILAI PENILAIAN INTERNAL',
             [
                 $penilaian->nama.' — Semester '.$penilaian->semester->nama,
-                'Kelas: '.$kelas->nama.' ('.$kelas->jenis.') | Nilai Rapor = rata-rata Penilaian Internal',
+                'Kelas: '.$kelas->nama.' ('.$kelas->jenis.') · Guru: '.($kelas->guru->nama ?? '-').' | Nilai Rapor = rata-rata Penilaian Internal',
             ],
             $headers,
             $rows,

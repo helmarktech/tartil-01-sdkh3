@@ -155,6 +155,8 @@ class RekapPenilaianInternalTest extends TestCase
         $this->assertContains('Tajwid', $nilaiCells);
         $this->assertContains('Kelancaran', $nilaiCells);
         $this->assertContains('Siswa A', $nilaiCells);
+        // Guru pengampu kelas ikut tercantum di sub-judul
+        $this->assertStringContainsString('Ust. Test', implode(' | ', $nilaiCells));
         $this->assertContains('RATA-RATA', $nilaiCells);
         // R2 Siswa A = 85 tampil di sheet
         $this->assertContains('85', array_map('strval', $nilaiCells));
