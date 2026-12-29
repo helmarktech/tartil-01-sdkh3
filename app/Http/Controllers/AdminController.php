@@ -7,6 +7,7 @@ use App\Models\Guru;
 use App\Models\GuruReguler;
 use App\Models\JurnalHarian;
 use App\Models\Kelas;
+use App\Models\KelasLibur;
 use App\Models\KelasReguler;
 use App\Models\KopSuratRapor;
 use App\Models\MunaqosyahApproval;
@@ -27,6 +28,7 @@ use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\UjianMunaqosyah;
 use App\Models\User;
+use App\Services\JurnalSiswaService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -64,12 +66,15 @@ class AdminController extends Controller
             ]]);
 
         // Penyebaran siswa per kelas tartil (detail)
+        // Urut jenis di PHP (bukan FIELD() MySQL) agar kompatibel lintas driver.
+        $urutanJenis = ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz'];
         $penyebaranKelas = Kelas::where('status', 'aktif')
             ->with(['guru'])
             ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
-            ->orderByRaw("FIELD(jenis, 'BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz')")
             ->orderBy('nama')
-            ->get();
+            ->get()
+            ->sortBy(fn ($k) => array_search($k->jenis, $urutanJenis) !== false ? array_search($k->jenis, $urutanJenis) : 99)
+            ->values();
 
         $recentPerpindahan = PerpindahanKelas::with(['siswa', 'kelasLama', 'kelasBaru'])
             ->orderBy('created_at', 'desc')->limit(5)->get();
@@ -2408,6 +2413,11 @@ class AdminController extends Controller
             'munaqosyah' => [],
         ];
 
+        // Semester berjalan (aktif & belum ditutup): card-card memakai data live
+        // karena snapshot baru dibuat saat semester ditutup. Semester yang sudah
+        // ditutup tetap memakai snapshot terkunci sebagai rekaman historis.
+        $semesterBerjalan = $this->semesterBerjalan();
+
         // ══════ DATA PER SEMESTER (untuk grafik line/bar) ══════
         foreach ($taList as $ta) {
             $semesters = Semester::where('tahun_ajaran', $ta)->orderBy('tanggal_mulai', 'asc')->get()->keyBy('jenis');
@@ -2416,12 +2426,17 @@ class AdminController extends Controller
                 $data['semesterLabels'][] = "{$ta} {$label}";
                 $sem = $semesters->get($jenis);
                 if ($sem) {
-                    $data['siswa'][] = SemesterSiswa::where('semester_id', $sem->id)->count();
+                    $isBerjalan = $semesterBerjalan && $sem->id === $semesterBerjalan->id;
+                    $data['siswa'][] = $isBerjalan
+                        ? Siswa::where('status', 'aktif')->count()
+                        : SemesterSiswa::where('semester_id', $sem->id)->count();
                     $r2 = RekapR2Akhir::where('semester_id', $sem->id);
                     $data['r2Akhir'][] = round($r2->avg('r2_akhir') ?? 0, 2);
                     $data['r2Harian'][] = round($r2->avg('r2_harian') ?? 0, 2);
                     $data['r2Penilaian'][] = round($r2->avg('r2_penilaian') ?? 0, 2);
-                    $data['jurnalHari'][] = round(RekapJurnalSemester::where('semester_id', $sem->id)->avg('total_hari') ?? 0, 1);
+                    $data['jurnalHari'][] = $isBerjalan
+                        ? $this->rataMengajiAktif($sem)
+                        : round(RekapJurnalSemester::where('semester_id', $sem->id)->avg('total_hari') ?? 0, 1);
                 } else {
                     $data['siswa'][] = 0;
                     $data['r2Akhir'][] = 0;
@@ -2435,7 +2450,10 @@ class AdminController extends Controller
         // ══════ DATA PER TA (untuk ringkasan dan munaqosyah) ══════
         foreach ($taList as $ta) {
             $semIds = Semester::where('tahun_ajaran', $ta)->pluck('id')->toArray();
-            $totalSiswa = SemesterSiswa::whereIn('semester_id', $semIds)->distinct('siswa_id')->count('siswa_id');
+            $isTaBerjalan = $semesterBerjalan && in_array($semesterBerjalan->id, $semIds);
+            $totalSiswa = $isTaBerjalan
+                ? Siswa::where('status', 'aktif')->count()
+                : SemesterSiswa::whereIn('semester_id', $semIds)->distinct('siswa_id')->count('siswa_id');
             $r2Avg = RekapR2Akhir::whereIn('semester_id', $semIds)->avg('r2_akhir');
             $jurnalAvg = RekapJurnalSemester::whereIn('semester_id', $semIds)->avg('total_hari');
             $totalSemester = count($semIds);
@@ -2445,7 +2463,7 @@ class AdminController extends Controller
             $data['perTA'][$ta] = [
                 'totalSiswa' => $totalSiswa,
                 'rataR2Akhir' => $r2Avg ? round($r2Avg, 2) : 0,
-                'rataMengaji' => $jurnalAvg ? round($jurnalAvg, 1) : 0,
+                'rataMengaji' => $isTaBerjalan ? $this->rataMengajiAktif($semesterBerjalan) : ($jurnalAvg ? round($jurnalAvg, 1) : 0),
                 'totalSemester' => $totalSemester,
                 'totalMunaqosyah' => $totalMunaqosyah,
                 'totalPenilaian' => $totalPenilaian,
@@ -2506,5 +2524,75 @@ class AdminController extends Controller
         $data['tahfidz'] = TahfidzController::buildTahfidzData();
 
         return $data;
+    }
+
+    /**
+     * Semester yang sedang berjalan (aktif & belum ditutup), jika ada.
+     */
+    private function semesterBerjalan(): ?Semester
+    {
+        return Semester::aktif()->where('status', '!=', 'ditutup')->first();
+    }
+
+    /**
+     * Rata-rata hari mengaji efektif per siswa untuk semester yang sedang berjalan.
+     * Mengikuti aturan JurnalSiswaService: hari aktif Senin-Kamis, bukan hari
+     * libur kelas, tidak sebelum awal hitung kelas, dalam rentang semester
+     * sampai hari ini. Satu tanggal = satu hari per siswa.
+     */
+    private function rataMengajiAktif(Semester $semester): float
+    {
+        $akhir = Carbon::parse($semester->tanggal_selesai)->endOfDay();
+        if ($akhir->isFuture()) {
+            $akhir = now()->endOfDay();
+        }
+        $mulai = Carbon::parse($semester->tanggal_mulai)->toDateString();
+
+        $rows = JurnalHarian::where('semester_id', $semester->id)
+            ->whereBetween('tanggal', [$mulai, $akhir->toDateString()])
+            ->get(['siswa_id', 'kelas_id', 'tanggal']);
+
+        if ($rows->isEmpty()) {
+            return 0.0;
+        }
+
+        $kelasMap = Kelas::whereIn('id', $rows->pluck('kelas_id')->unique())->get()->keyBy('id');
+        $liburPerKelas = KelasLibur::whereIn('kelas_id', $kelasMap->keys()->all() ?: [0])
+            ->whereBetween('tanggal', [$mulai, $akhir->toDateString()])
+            ->get()
+            ->groupBy('kelas_id')
+            ->map(fn ($g) => $g->pluck('tanggal')->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))->all());
+        $semesterMulai = Carbon::parse($semester->tanggal_mulai);
+        $awalPerKelas = $kelasMap->map(
+            fn ($k) => $k->getAwalHitungHari($semesterMulai)->max($semesterMulai)->format('Y-m-d')
+        );
+
+        // Kelompokkan tanggal efektif per siswa (satu tanggal = satu hari)
+        $perSiswa = [];
+        foreach ($rows as $j) {
+            $tgl = Carbon::parse($j->tanggal);
+            if (! JurnalSiswaService::isHariAktif($tgl)) {
+                continue;
+            }
+            $tStr = $tgl->format('Y-m-d');
+            if ($tStr < ($awalPerKelas[$j->kelas_id] ?? $mulai)) {
+                continue;
+            }
+            if (in_array($tStr, $liburPerKelas[$j->kelas_id] ?? [])) {
+                continue;
+            }
+            $perSiswa[$j->siswa_id][$tStr] = true;
+        }
+
+        if (empty($perSiswa)) {
+            return 0.0;
+        }
+
+        $totalHari = 0;
+        foreach ($perSiswa as $hari) {
+            $totalHari += count($hari);
+        }
+
+        return round($totalHari / count($perSiswa), 1);
     }
 }
