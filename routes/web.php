@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminNotifikasiController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GuruController;
 use App\Http\Controllers\GuruNotifikasiController;
@@ -71,6 +72,12 @@ Route::post('/siswa/logout', [AuthController::class, 'siswaLogout'])->name('sisw
 // ==================== ADMIN ====================
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
+
+    // ===== NOTIFIKASI ADMIN =====
+    Route::get('/notifikasi', [AdminNotifikasiController::class, 'index'])->name('notifikasi.index');
+    Route::get('/notifikasi/unread-count', [AdminNotifikasiController::class, 'unreadCount'])->name('notifikasi.unread');
+    Route::post('/notifikasi/read-all', [AdminNotifikasiController::class, 'readAll'])->name('notifikasi.read-all');
+    Route::post('/notifikasi/{id}/read', [AdminNotifikasiController::class, 'markRead'])->name('notifikasi.read');
 
     // Guru
     Route::get('/guru', [AdminController::class, 'guruIndex'])->name('guru.index');

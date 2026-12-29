@@ -3,12 +3,18 @@
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// ════════════════════════════════════════════
+// SCHEDULER
+// ════════════════════════════════════════════
+// Rekap pengisian jurnal harian ke admin setiap pukul 10 pagi
+// (hanya hari aktif Senin-Kamis; command melewati hari nonaktif otomatis).
+Schedule::command('jurnal:pengingat-admin')->dailyAt('10:00');
 
 // ════════════════════════════════════════════
 // COMMAND: Fix Session — Auto-detect & repair
@@ -23,9 +29,10 @@ Artisan::command('session:fix', function () {
     try {
         DB::connection()->getPdo();
         $this->info('Koneksi database: OK');
-    } catch (\Throwable $e) {
-        $this->error('Koneksi database GAGAL: ' . $e->getMessage());
-        $this->warn("Solusi: Ubah SESSION_DRIVER=file di .env");
+    } catch (Throwable $e) {
+        $this->error('Koneksi database GAGAL: '.$e->getMessage());
+        $this->warn('Solusi: Ubah SESSION_DRIVER=file di .env');
+
         return 1;
     }
 
@@ -45,15 +52,17 @@ Artisan::command('session:fix', function () {
                 ]);
                 $this->info(Artisan::output());
                 $this->info('Tabel sessions berhasil dibuat!');
-            } catch (\Throwable $e) {
-                $this->error('Gagal buat tabel: ' . $e->getMessage());
-                $this->warn("Solusi cepat: Ubah SESSION_DRIVER=file di .env");
+            } catch (Throwable $e) {
+                $this->error('Gagal buat tabel: '.$e->getMessage());
+                $this->warn('Solusi cepat: Ubah SESSION_DRIVER=file di .env');
+
                 return 1;
             }
         } else {
             $this->warn('Tabel tidak dibuat. Solusi:');
             $this->warn('  1. Ubah SESSION_DRIVER=file di .env (paling cepat)');
             $this->warn('  2. Jalankan: php artisan session:table && php artisan migrate');
+
             return 1;
         }
     }

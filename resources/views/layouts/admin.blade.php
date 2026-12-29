@@ -179,6 +179,21 @@
                     <a href="{{ route('admin.dashboard') }}" class="nav-item {{ str_contains($p, 'admin/dashboard') ? 'active' : '' }}">
                         <span>&#127968; Dashboard</span>
                     </a>
+                    <a href="{{ route('admin.notifikasi.index') }}" class="nav-item {{ str_contains($p, 'admin/notifikasi') ? 'active' : '' }}">
+                        <span>&#128276; Notifikasi <span id="adminNotifBadge" style="display:none; background:#c62828; color:#fff; border-radius:999px; font-size:10px; font-weight:700; padding:2px 7px; margin-left:4px;"></span></span>
+                    </a>
+                    <script>
+                    // Badge jumlah notifikasi belum dibaca (admin)
+                    fetch('{{ route('admin.notifikasi.unread') }}', { headers: { 'Accept': 'application/json' } })
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) {
+                            if (d.count > 0) {
+                                var b = document.getElementById('adminNotifBadge');
+                                b.textContent = d.count;
+                                b.style.display = 'inline-block';
+                            }
+                        });
+                    </script>
 
                     {{-- Data Siswa (submenu) --}}
                     <div class="nav-group">
