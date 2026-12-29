@@ -441,6 +441,32 @@ class TahfidzController extends Controller
         return back()->with('success', 'Hafalan berhasil dicatat.');
     }
 
+    // ==================== GURU: HAPUS SETORAN HAFALAN ====================
+    public function guruDestroy(HafalanTahfidz $hafalan)
+    {
+        $guru = auth()->user()?->guru;
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan.');
+        }
+
+        // Hanya setoran milik siswa di kelas guru sendiri
+        $siswa = $hafalan->siswa;
+        if (! $siswa || $siswa->kelasTartil?->guru_id !== $guru->id) {
+            return back()->with('error', 'Setoran tidak ada di kelas Anda.');
+        }
+
+        $siswaId = $hafalan->siswa_id;
+        $juz = $hafalan->juz;
+        $kelasId = $hafalan->kelas_id;
+        $semesterId = $hafalan->semester_id;
+        $hafalan->delete();
+
+        HafalanTahfidz::forgetRekapKelasCache($kelasId, $semesterId);
+
+        return redirect()->route('guru.tahfidz.detail-siswa', $siswaId)
+            ->with('success', "Setoran hafalan Juz {$juz} berhasil dihapus.");
+    }
+
     /**
      * Mode cepat "hafal semua juz": seluruh surat pada juz terpilih dicatat
      * hafal sekaligus (surat & rentang ayat dari mapping juz_surats).

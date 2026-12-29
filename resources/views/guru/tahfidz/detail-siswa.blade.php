@@ -210,6 +210,7 @@
                         <th>Konfirmasi Ortu</th>
                         <th>Guru</th>
                         <th>Catatan</th>
+                        <th style="width: 40px;"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -230,6 +231,13 @@
                         </td>
                         <td style="color: #888; font-size: 12px;">{{ $h->guru?->nama ?? '-' }}</td>
                         <td style="color: #888; font-size: 12px;">{{ $h->catatan ?? '-' }}</td>
+                        <td>
+                            <form method="POST" action="{{ route('guru.tahfidz.hafalan.destroy', $h->id) }}" style="display:inline;" onsubmit="return confirm('Hapus setoran hafalan ini? Data tidak bisa dikembalikan.')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" title="Hapus setoran" style="background: none; border: none; color: #c62828; cursor: pointer; font-size: 16px;">&times;</button>
+                            </form>
+                        </td>
                     </tr>
                     @endforeach
                 </tbody>

@@ -559,7 +559,7 @@ class HafalanTahfidz extends Model
                     'kualitas' => $lastHafalan?->kualitas ?? '-',
                 ];
             })
-            ->sortByDesc('juzHafal')
+            ->sortBy('siswa.nama') // urut alfabet — konsisten dengan grid jurnal & rekap lainnya
             ->values()
             ->toArray();
 

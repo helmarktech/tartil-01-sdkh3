@@ -381,6 +381,7 @@ Route::middleware(['auth', 'role:guru'])->prefix('guru')->name('guru.')->group(f
         Route::get('/tahfidz', [TahfidzController::class, 'guruIndex'])->name('tahfidz.index');
         Route::get('/tahfidz/siswa/{siswa}', [TahfidzController::class, 'guruDetailSiswa'])->name('tahfidz.detail-siswa');
         Route::post('/tahfidz/hafalan', [TahfidzController::class, 'guruStore'])->name('tahfidz.hafalan.store');
+        Route::delete('/tahfidz/hafalan/{hafalan}', [TahfidzController::class, 'guruDestroy'])->name('tahfidz.hafalan.destroy');
     });
 
     // ===== LAPORAN PENDAMPINGAN ORTU =====
