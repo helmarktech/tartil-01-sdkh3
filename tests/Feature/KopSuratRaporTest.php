@@ -284,6 +284,97 @@ class KopSuratRaporTest extends TestCase
         $this->assertSame('genap TA 2026/2027', $genap->label_kalimat);
     }
 
+    public function test_upload_logo_juga_menyimpan_blob_ke_database(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->admin);
+
+        $this->post(route('admin.kop-surat-rapor.update'), [
+            'judul' => 'LAPORAN HASIL BELAJAR',
+            'sub_judul' => 'Program Tartil',
+            'nama_sekolah' => 'SD Khadijah 3',
+            'logo' => UploadedFile::fake()->image('logo-kiri.png', 100, 100),
+            'logo_kanan' => UploadedFile::fake()->image('logo-kanan.png', 100, 100),
+            'stempel' => UploadedFile::fake()->image('stempel.png', 100, 100),
+            'ttd' => UploadedFile::fake()->image('ttd.png', 100, 100),
+        ])->assertRedirect(route('admin.kop-surat-rapor.index'));
+
+        $kop = KopSuratRapor::getOrCreate();
+        foreach (['logo_blob', 'logo_kanan_blob', 'stempel_blob', 'ttd_blob'] as $kolom) {
+            $this->assertNotEmpty($kop->{$kolom}, "{$kolom} kosong");
+            $this->assertStringStartsWith('data:image/', $kop->{$kolom});
+        }
+    }
+
+    public function test_blob_tetap_tersedia_walaupun_file_disk_dihapus(): void
+    {
+        // Simulasi filesystem ephemeral (Laravel Cloud): file upload hilang
+        // setelah deploy, tapi blob di database harus tetap dipakai.
+        $kop = KopSuratRapor::getOrCreate();
+        $kop->update([
+            'logo_path' => 'kop-surat/file-sudah-hilang.png',
+            'logo_blob' => 'data:image/png;base64,YmxvYnZhbA==',
+        ]);
+
+        $this->assertSame('data:image/png;base64,YmxvYnZhbA==', $kop->logo_base64);
+        // Kolom lain tanpa blob & tanpa file → kosong (fallback aman)
+        $this->assertSame('', $kop->stempel_base64);
+    }
+
+    public function test_snapshot_semester_menyalin_blob(): void
+    {
+        $kop = KopSuratRapor::getOrCreate();
+        $kop->update(['logo_blob' => 'data:image/png;base64,c25hcHNob3Q=']);
+
+        $semester = Semester::create([
+            'tahun_ajaran' => now()->year.'/'.(now()->year + 1),
+            'jenis' => 'ganjil',
+            'tanggal_mulai' => now()->subMonths(3)->startOfMonth()->toDateString(),
+            'tanggal_selesai' => now()->addMonths(3)->endOfMonth()->toDateString(),
+            'is_aktif' => true,
+            'status' => 'aktif',
+        ]);
+
+        $snapshot = KopSuratRapor::snapshotSemester($semester->id);
+
+        $this->assertSame('data:image/png;base64,c25hcHNob3Q=', $snapshot->logo_blob);
+        $this->assertSame('data:image/png;base64,c25hcHNob3Q=', $snapshot->logo_base64);
+    }
+
+    public function test_rapor_kelas_render_hanya_dari_blob_tanpa_file_disk(): void
+    {
+        [$siswa, $kelas, $semester] = $this->buatSiswaKelasSemester();
+
+        // Kop hanya punya blob (tanpa file di disk sama sekali)
+        $png1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        $kop = KopSuratRapor::nullSafe();
+        $kop->logo_blob = $png1x1;
+        $kop->logo_kanan_blob = $png1x1;
+        $kop->stempel_blob = $png1x1;
+        $kop->ttd_blob = $png1x1;
+
+        $penilaian = (object) ['semester' => $semester];
+        $rekap = [
+            'is_mutasi' => false,
+            'tanggal_masuk_kelas_tartil' => null,
+            'nilai_per_indikator' => [],
+            'r2_harian' => 0,
+            'r2_penilaian' => 80,
+            'r2_akhir' => 80,
+            'capaian_hafalan' => null,
+        ];
+        $rekapSemuaSiswa = [$siswa->id => ['siswa' => $siswa, 'rekap' => $rekap, 'kelasTartil' => $kelas]];
+
+        $html = view('pdf.rapor-tartil-kelas', compact('kelas', 'penilaian', 'kop', 'rekapSemuaSiswa'))->render();
+        $this->assertSame(4, substr_count($html, 'data:image/png;base64,'));
+
+        // PDF juga tergenerate penuh tanpa file disk
+        $pdf = Pdf::loadView('pdf.rapor-tartil-kelas', [
+            'kelas' => $kelas, 'penilaian' => $penilaian, 'kop' => $kop, 'rekapSemuaSiswa' => $rekapSemuaSiswa,
+        ]);
+        $this->assertStringStartsWith('%PDF', $pdf->output());
+    }
+
     private function buatSiswaKelasSemester(): array
     {
         TahunAjaran::create([

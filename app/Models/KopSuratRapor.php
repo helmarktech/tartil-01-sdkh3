@@ -11,7 +11,8 @@ class KopSuratRapor extends Model
 
     protected $fillable = [
         'semester_id', 'is_default',
-        'logo_path', 'logo_kanan_path', 'stempel_path', 'ttd_path',
+        'logo_path', 'logo_blob', 'logo_kanan_path', 'logo_kanan_blob',
+        'stempel_path', 'stempel_blob', 'ttd_path', 'ttd_blob',
         'judul', 'sub_judul', 'nama_sekolah',
         'alamat', 'telepon', 'email', 'website',
         'tahun_ajaran', 'tanggal_cetak', 'catatan_kaki',
@@ -352,65 +353,47 @@ class KopSuratRapor extends Model
     // (umum terpasang di container production) menolak URI tersebut — 500 error.
     // Data URI di-decode dompdf ke temp file sendiri sehingga aman di semua environment.
 
+    /**
+     * Bangun data URI base64 dari file upload untuk disimpan ke kolom *_blob.
+     */
+    public static function blobDariFile($file): string
+    {
+        $mime = $file->getMimeType() ?: 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($file->getRealPath()));
+    }
+
     public function getLogoBase64Attribute(): string
     {
-        $path = $this->logo_full_path;
-        if (! $path || ! file_exists($path)) {
-            return '';
-        }
-        try {
-            $ext = pathinfo($this->logo_path, PATHINFO_EXTENSION);
-            $mime = in_array(strtolower($ext), ['png']) ? 'png' : 'jpeg';
-
-            return 'data:image/'.$mime.';base64,'.base64_encode(file_get_contents($path));
-        } catch (\Throwable $e) {
-            return '';
-        }
+        // Prioritas: blob di database (permanen, tahan deploy) → fallback file disk
+        return $this->logo_blob ?: $this->base64DariFile($this->logo_full_path, $this->logo_path);
     }
 
     public function getLogoKananBase64Attribute(): string
     {
-        $path = $this->logo_kanan_full_path;
-        if (! $path || ! file_exists($path)) {
-            return '';
-        }
-        try {
-            $ext = pathinfo($this->logo_kanan_path, PATHINFO_EXTENSION);
-            $mime = in_array(strtolower($ext), ['png']) ? 'png' : 'jpeg';
-
-            return 'data:image/'.$mime.';base64,'.base64_encode(file_get_contents($path));
-        } catch (\Throwable $e) {
-            return '';
-        }
+        return $this->logo_kanan_blob ?: $this->base64DariFile($this->logo_kanan_full_path, $this->logo_kanan_path);
     }
 
     public function getStempelBase64Attribute(): string
     {
-        $path = $this->stempel_full_path;
-        if (! $path || ! file_exists($path)) {
-            return '';
-        }
-        try {
-            $ext = pathinfo($this->stempel_path, PATHINFO_EXTENSION);
-            $mime = in_array(strtolower($ext), ['png']) ? 'png' : 'jpeg';
-
-            return 'data:image/'.$mime.';base64,'.base64_encode(file_get_contents($path));
-        } catch (\Throwable $e) {
-            return '';
-        }
+        return $this->stempel_blob ?: $this->base64DariFile($this->stempel_full_path, $this->stempel_path);
     }
 
     public function getTtdBase64Attribute(): string
     {
-        $path = $this->ttd_full_path;
-        if (! $path || ! file_exists($path)) {
+        return $this->ttd_blob ?: $this->base64DariFile($this->ttd_full_path, $this->ttd_path);
+    }
+
+    private function base64DariFile(?string $fullPath, ?string $relPath): string
+    {
+        if (! $fullPath || ! file_exists($fullPath)) {
             return '';
         }
         try {
-            $ext = pathinfo($this->ttd_path, PATHINFO_EXTENSION);
+            $ext = pathinfo($relPath ?? $fullPath, PATHINFO_EXTENSION);
             $mime = in_array(strtolower($ext), ['png']) ? 'png' : 'jpeg';
 
-            return 'data:image/'.$mime.';base64,'.base64_encode(file_get_contents($path));
+            return 'data:image/'.$mime.';base64,'.base64_encode(file_get_contents($fullPath));
         } catch (\Throwable $e) {
             return '';
         }

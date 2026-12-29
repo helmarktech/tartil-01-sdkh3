@@ -1687,12 +1687,14 @@ class AdminController extends Controller
             'ttd' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
         ]);
 
-        // Upload logo kiri baru
+        // Upload logo kiri baru — simpan juga blob base64 ke DB (filesystem container
+        // bersifat ephemeral; blob database permanen dan ikut snapshot tutup semester)
         if ($request->hasFile('logo')) {
             if ($kop->logo_path) {
                 Storage::disk('public')->delete($kop->logo_path);
             }
             $validated['logo_path'] = $request->file('logo')->store('kop-surat', 'public');
+            $validated['logo_blob'] = KopSuratRapor::blobDariFile($request->file('logo'));
         }
 
         // Upload logo kanan baru
@@ -1701,6 +1703,7 @@ class AdminController extends Controller
                 Storage::disk('public')->delete($kop->logo_kanan_path);
             }
             $validated['logo_kanan_path'] = $request->file('logo_kanan')->store('kop-surat', 'public');
+            $validated['logo_kanan_blob'] = KopSuratRapor::blobDariFile($request->file('logo_kanan'));
         }
 
         // Upload stempel baru
@@ -1709,6 +1712,7 @@ class AdminController extends Controller
                 Storage::disk('public')->delete($kop->stempel_path);
             }
             $validated['stempel_path'] = $request->file('stempel')->store('kop-surat', 'public');
+            $validated['stempel_blob'] = KopSuratRapor::blobDariFile($request->file('stempel'));
         }
 
         // Upload ttd baru
@@ -1717,6 +1721,7 @@ class AdminController extends Controller
                 Storage::disk('public')->delete($kop->ttd_path);
             }
             $validated['ttd_path'] = $request->file('ttd')->store('kop-surat', 'public');
+            $validated['ttd_blob'] = KopSuratRapor::blobDariFile($request->file('ttd'));
         }
 
         // Hapus key file upload dari array (bukan column di DB)

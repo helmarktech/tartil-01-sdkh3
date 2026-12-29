@@ -105,10 +105,11 @@ class JurnalPengingatTest extends TestCase
 
     public function test_kartu_pengingat_hilang_jika_semua_terisi(): void
     {
-        // Kelas baru mulai 21 Des: hanya 2 hari aktif (21 & 22 Des), keduanya diisi
-        $this->kelas->update(['tanggal_dimulai' => '2026-12-21']);
-        $this->isiJurnal('2026-12-21');
-        $this->isiJurnal('2026-12-22');
+        // Kelas baru mulai hari ini: satu-satunya hari dalam rentang adalah
+        // hari ini — isi jurnalnya sehingga tidak ada tanggal terlewat.
+        // (date-independent: aman dijalankan kapan pun)
+        $this->kelas->update(['tanggal_dimulai' => now()->toDateString()]);
+        $this->isiJurnal(now()->toDateString());
 
         $this->actingAs($this->userGuru)
             ->get(route('guru.jurnal.index'))
