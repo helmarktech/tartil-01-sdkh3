@@ -204,7 +204,7 @@
                             @endforeach
                         </tr>
                         <tr>
-                            <td>Juz Tuntas</td>
+                            <td>Juz Tuntas (100% ayat)</td>
                             @foreach($chartData['taLabels'] as $ta)
                             <td style="text-align: center;"><strong>{{ $chartData['hafalanTA'][$ta]['juzTuntas'] ?? 0 }}</strong></td>
                             @endforeach
@@ -216,9 +216,15 @@
                             @endforeach
                         </tr>
                         <tr>
-                            <td>Rata-rata Juz per Siswa</td>
+                            <td>Siswa Tuntas ≥ 1 Juz</td>
                             @foreach($chartData['taLabels'] as $ta)
-                            <td style="text-align: center;">{{ $chartData['hafalanTA'][$ta]['rataJuzPerSiswa'] ?? 0 }}</td>
+                            <td style="text-align: center;"><strong>{{ $chartData['hafalanTA'][$ta]['siswaTuntas'] ?? 0 }}</strong></td>
+                            @endforeach
+                        </tr>
+                        <tr>
+                            <td>Rata-rata Juz Tuntas per Siswa</td>
+                            @foreach($chartData['taLabels'] as $ta)
+                            <td style="text-align: center;">{{ $chartData['hafalanTA'][$ta]['rataJuzTuntas'] ?? 0 }}</td>
                             @endforeach
                         </tr>
                     </tbody>
@@ -415,7 +421,7 @@
         data: {
             labels: @json(array_map(fn($ta) => 'TA '.$ta, $chartData['taLabels'] ?? [])),
             datasets: [{
-                label: 'Juz Tuntas',
+                label: 'Juz Tuntas (100% ayat)',
                 data: @json(array_map(fn($ta) => $chartData['hafalanTA'][$ta]['juzTuntas'] ?? 0, $chartData['taLabels'])),
                 backgroundColor: colors.purple, borderRadius: 4,
             }]

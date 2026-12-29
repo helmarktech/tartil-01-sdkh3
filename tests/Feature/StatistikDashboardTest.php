@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\GuruTartil;
 use App\Models\HafalanTahfidz;
 use App\Models\JurnalHarian;
+use App\Models\JuzSurat;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
 use App\Models\Semester;
 use App\Models\SemesterSiswa;
 use App\Models\Siswa;
+use App\Models\Surat;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -105,22 +107,39 @@ class StatistikDashboardTest extends TestCase
             ]);
         }
 
-        // Hafalan: 2 juz tuntas (1 siswa) di semester berjalan, 1 juz di semester ditutup
-        foreach ([1, 30] as $juz) {
+        // Mapping juz_surats minimal: Juz 30 = Surat X (2 ayat)
+        $surat = Surat::create([
+            'nama' => 'Al-Ikhlas', 'nama_latin' => 'Al-Ikhlas',
+            'jumlah_ayat' => 2, 'jenis' => 'makkiyah', 'urutan' => 112,
+        ]);
+        JuzSurat::create([
+            'juz' => 30, 'surat_id' => $surat->id,
+            'ayat_mulai' => 1, 'ayat_selesai' => 2, 'total_ayat' => 2,
+        ]);
+
+        // Siswa pertama: tuntas Juz 30 (ayat 1 + ayat 2) di semester berjalan
+        foreach ([1, 2] as $ayat) {
             HafalanTahfidz::create([
                 'siswa_id' => $siswaIds[0],
                 'semester_id' => $this->semesterBerjalan->id,
                 'kelas_id' => $kelas->id,
-                'juz' => $juz,
+                'surat_id' => $surat->id,
+                'juz' => 30,
+                'ayat_mulai' => $ayat,
+                'ayat_selesai' => $ayat,
                 'status' => 'hafal',
                 'tanggal_hafalan' => '2026-12-21',
             ]);
         }
+        // Siswa kedua: tuntas Juz 30 di semester ditutup (ikut kumulatif ke TA berjalan)
         HafalanTahfidz::create([
             'siswa_id' => $siswaIds[1],
             'semester_id' => $this->semesterDitutup->id,
             'kelas_id' => $kelas->id,
-            'juz' => 5,
+            'surat_id' => $surat->id,
+            'juz' => 30,
+            'ayat_mulai' => 1,
+            'ayat_selesai' => 2,
             'status' => 'hafal',
             'tanggal_hafalan' => '2025-11-10',
         ]);
@@ -151,13 +170,16 @@ class StatistikDashboardTest extends TestCase
         $this->assertEquals(2.0, $data['perTA']['2026/2027']['rataMengaji']);
         $this->assertSame(2, $data['perTA']['2025/2026']['totalSiswa']);
 
-        // Hafalan per TA (perbandingan): TA berjalan 2 juz tuntas dari 1 siswa,
-        // TA ditutup 1 juz tuntas
-        $this->assertSame(2, $data['hafalanTA']['2026/2027']['juzTuntas']);
+        // Hafalan per TA (perbandingan): tuntas = cakupan 100% ayat via juz_surats.
+        // TA berjalan: 2 pasangan tuntas (2 siswa × Juz 30) — kumulatif memuat
+        // tuntas dari TA ditutup. TA ditutup: 1 pasangan tuntas.
         $this->assertSame(2, $data['hafalanTA']['2026/2027']['setoran']);
         $this->assertSame(1, $data['hafalanTA']['2026/2027']['siswaPenyetor']);
-        $this->assertEquals(2.0, $data['hafalanTA']['2026/2027']['rataJuzPerSiswa']);
+        $this->assertSame(2, $data['hafalanTA']['2026/2027']['juzTuntas']);
+        $this->assertSame(2, $data['hafalanTA']['2026/2027']['siswaTuntas']);
+        $this->assertEquals(1.0, $data['hafalanTA']['2026/2027']['rataJuzTuntas']);
         $this->assertSame(1, $data['hafalanTA']['2025/2026']['juzTuntas']);
+        $this->assertSame(1, $data['hafalanTA']['2025/2026']['siswaTuntas']);
     }
 
     public function test_halaman_statistik_menampilkan_perbandingan(): void

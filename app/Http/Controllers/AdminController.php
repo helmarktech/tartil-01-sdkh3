@@ -7,6 +7,7 @@ use App\Models\Guru;
 use App\Models\GuruReguler;
 use App\Models\HafalanTahfidz;
 use App\Models\JurnalHarian;
+use App\Models\JuzSurat;
 use App\Models\Kelas;
 use App\Models\KelasLibur;
 use App\Models\KelasReguler;
@@ -2530,20 +2531,27 @@ class AdminController extends Controller
         // ══════ HAFALAN PER TA — perbandingan sederhana per tahun ajaran ══════
         $data['hafalanTA'] = [];
         foreach ($taList as $ta) {
-            $semIds = Semester::where('tahun_ajaran', $ta)->pluck('id');
+            $semesterTa = Semester::where('tahun_ajaran', $ta)->get();
+            $semIds = $semesterTa->pluck('id')->all();
+            $akhirTa = $semesterTa->max('tanggal_selesai');
 
+            // Aktivitas setoran dalam TA ini (entri berstatus hafal)
             $setorans = HafalanTahfidz::where('status', 'hafal')
                 ->whereIn('semester_id', $semIds)
-                ->get(['siswa_id', 'juz']);
+                ->get(['siswa_id']);
 
-            $juzTuntas = $setorans->map(fn ($h) => $h->siswa_id.'|'.$h->juz)->unique()->count();
-            $siswaPenyetor = $setorans->pluck('siswa_id')->unique()->count();
+            // Juz tuntas = cakupan ayat 100% via mapping juz_surats,
+            // kumulatif sampai akhir TA (aturan sama seperti rekap tahfidz)
+            $tuntas = $this->hitungTuntasPerTa($akhirTa);
 
             $data['hafalanTA'][$ta] = [
                 'setoran' => $setorans->count(),
-                'juzTuntas' => $juzTuntas,
-                'siswaPenyetor' => $siswaPenyetor,
-                'rataJuzPerSiswa' => $siswaPenyetor > 0 ? round($juzTuntas / $siswaPenyetor, 1) : 0,
+                'siswaPenyetor' => $setorans->pluck('siswa_id')->unique()->count(),
+                'juzTuntas' => $tuntas['juzTuntas'],
+                'siswaTuntas' => $tuntas['siswaTuntas'],
+                'rataJuzTuntas' => $tuntas['siswaTuntas'] > 0
+                    ? round($tuntas['juzTuntas'] / $tuntas['siswaTuntas'], 1)
+                    : 0,
             ];
         }
 
@@ -2618,5 +2626,68 @@ class AdminController extends Controller
         }
 
         return round($totalHari / count($perSiswa), 1);
+    }
+
+    /**
+     * Hitung juz yang benar-benar tuntas (cakupan ayat 100% via mapping
+     * juz_surats) per pasangan siswa+juz, dari seluruh entri hafal/murajaah
+     * sampai tanggal akhir TA (kumulatif — hafalan TA lalu tetap terhitung,
+     * sesuai aturan rekap tahfidz).
+     *
+     * @return array{juzTuntas: int, siswaTuntas: int}
+     */
+    private function hitungTuntasPerTa(?string $akhirTa): array
+    {
+        if (! $akhirTa) {
+            return ['juzTuntas' => 0, 'siswaTuntas' => 0];
+        }
+
+        $mapping = JuzSurat::all()->groupBy('juz');
+
+        $rows = HafalanTahfidz::whereIn('status', ['hafal', 'murajaah'])
+            ->whereNotNull('surat_id')
+            ->whereDate('tanggal_hafalan', '<=', $akhirTa)
+            ->get(['siswa_id', 'juz', 'surat_id', 'ayat_mulai', 'ayat_selesai']);
+
+        // Kelompokkan entri per pasangan siswa+juz
+        $perPasangan = [];
+        foreach ($rows as $h) {
+            $perPasangan[$h->siswa_id][$h->juz][] = $h;
+        }
+
+        $juzTuntas = 0;
+        $siswaTuntas = [];
+        foreach ($perPasangan as $siswaId => $perJuz) {
+            foreach ($perJuz as $juz => $hafalanJuz) {
+                $juzMapping = $mapping->get($juz, collect());
+                $totalAyat = $juzMapping->sum('total_ayat');
+                if ($totalAyat === 0) {
+                    continue;
+                }
+
+                $hafalSet = [];
+                foreach ($hafalanJuz as $h) {
+                    foreach ($juzMapping as $m) {
+                        if ($m->surat_id !== $h->surat_id) {
+                            continue;
+                        }
+                        $start = max($h->ayat_mulai, $m->ayat_mulai);
+                        $end = $h->ayat_selesai !== null
+                            ? min($h->ayat_selesai, $m->ayat_selesai)
+                            : min($h->ayat_mulai, $m->ayat_selesai);
+                        for ($a = $start; $a <= $end; $a++) {
+                            $hafalSet[$m->surat_id.':'.$a] = true;
+                        }
+                    }
+                }
+
+                if (count($hafalSet) >= $totalAyat) {
+                    $juzTuntas++;
+                    $siswaTuntas[$siswaId] = true;
+                }
+            }
+        }
+
+        return ['juzTuntas' => $juzTuntas, 'siswaTuntas' => count($siswaTuntas)];
     }
 }
