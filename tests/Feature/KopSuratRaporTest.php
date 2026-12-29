@@ -321,6 +321,31 @@ class KopSuratRaporTest extends TestCase
         $this->assertSame('', $kop->stempel_base64);
     }
 
+    public function test_upload_gambar_besar_dikompres_maks_800px(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->admin);
+
+        $this->post(route('admin.kop-surat-rapor.update'), [
+            'judul' => 'A', 'sub_judul' => 'B', 'nama_sekolah' => 'C',
+            'logo' => UploadedFile::fake()->image('logo-besar.png', 2000, 1200),
+        ])->assertRedirect(route('admin.kop-surat-rapor.index'));
+
+        $kop = KopSuratRapor::getOrCreate();
+        $this->assertStringStartsWith('data:image/', $kop->logo_blob);
+
+        // Blob harus berisi gambar hasil kompresi: lebar maks 800px, rasio terjaga
+        $biner = base64_decode(explode(',', $kop->logo_blob, 2)[1]);
+        [$lebar, $tinggi] = getimagesizefromstring($biner);
+        $this->assertSame(800, $lebar);
+        $this->assertEqualsWithDelta(480, $tinggi, 2);
+        // Ukuran blob lebih kecil dari file aslinya
+        $this->assertLessThan(
+            strlen(file_get_contents(Storage::disk('public')->path($kop->logo_path))),
+            strlen($biner)
+        );
+    }
+
     public function test_snapshot_semester_menyalin_blob(): void
     {
         $kop = KopSuratRapor::getOrCreate();

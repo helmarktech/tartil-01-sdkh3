@@ -355,12 +355,73 @@ class KopSuratRapor extends Model
 
     /**
      * Bangun data URI base64 dari file upload untuk disimpan ke kolom *_blob.
+     * Gambar di atas 800px dikompres (resolusi diturunkan) agar blob tidak
+     * membebani database & render PDF; gambar kecil disimpan apa adanya.
      */
     public static function blobDariFile($file): string
     {
+        $realPath = $file->getRealPath();
         $mime = $file->getMimeType() ?: 'image/png';
 
-        return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($file->getRealPath()));
+        if (extension_loaded('gd')) {
+            try {
+                $konten = static::kompresGambar($realPath, $mime);
+                if ($konten !== null) {
+                    return $konten;
+                }
+            } catch (\Throwable $e) {
+                // Fallback ke file asli jika kompresi gagal
+            }
+        }
+
+        return 'data:'.$mime.';base64,'.base64_encode(file_get_contents($realPath));
+    }
+
+    /**
+     * Turunkan resolusi gambar ke maks 800px (rasio tetap).
+     * PNG menjaga transparansi; JPEG kualitas 80.
+     * Mengembalikan data URI hasil kompresi, atau null jika gambar sudah kecil.
+     */
+    private static function kompresGambar(string $path, string $mime): ?string
+    {
+        $img = @imagecreatefromstring(file_get_contents($path));
+        if (! $img) {
+            return null;
+        }
+
+        $lebar = imagesx($img);
+        $tinggi = imagesy($img);
+        $maks = 800;
+
+        if ($lebar <= $maks && $tinggi <= $maks) {
+            return null; // sudah kecil — pakai file asli
+        }
+
+        $skala = $maks / max($lebar, $tinggi);
+        $baruLebar = (int) round($lebar * $skala);
+        $baruTinggi = (int) round($tinggi * $skala);
+
+        $isPng = str_contains($mime, 'png');
+        $canvas = imagecreatetruecolor($baruLebar, $baruTinggi);
+        if ($isPng) {
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            $transparan = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+            imagefill($canvas, 0, 0, $transparan);
+        }
+        imagecopyresampled($canvas, $img, 0, 0, 0, 0, $baruLebar, $baruTinggi, $lebar, $tinggi);
+
+        ob_start();
+        if ($isPng) {
+            imagepng($canvas, null, 6);
+            $mimeOut = 'image/png';
+        } else {
+            imagejpeg($canvas, null, 80);
+            $mimeOut = 'image/jpeg';
+        }
+        $biner = ob_get_clean();
+
+        return $biner ? 'data:'.$mimeOut.';base64,'.base64_encode($biner) : null;
     }
 
     public function getLogoBase64Attribute(): string
