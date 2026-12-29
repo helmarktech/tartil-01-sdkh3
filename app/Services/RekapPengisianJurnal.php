@@ -19,7 +19,12 @@ class RekapPengisianJurnal
         $tanggalStr = $tanggal->format('Y-m-d');
 
         // Kelas yang libur pada tanggal ini (dibebaskan dari kewajiban mengisi)
-        $kelasLiburIds = KelasLibur::whereDate('tanggal', $tanggalStr)->pluck('kelas_id')->all();
+        $liburList = KelasLibur::whereDate('tanggal', $tanggalStr)
+            ->with('kelas')
+            ->get()
+            ->unique('kelas_id')
+            ->values();
+        $kelasLiburIds = $liburList->pluck('kelas_id')->all();
 
         // Kelas yang sudah terisi jurnalnya pada tanggal ini
         $kelasTerisiIds = JurnalHarian::whereDate('tanggal', $tanggalStr)
@@ -30,12 +35,9 @@ class RekapPengisianJurnal
         $kelasAktif = Kelas::where('status', 'aktif')->with('guru')->get();
 
         $belumPerGuru = []; // guru_id => ['nama' => ..., 'kelas' => [...]]
-        $jumlahKelasLibur = 0;
         foreach ($kelasAktif as $kelas) {
             if (in_array($kelas->id, $kelasLiburIds)) {
-                $jumlahKelasLibur++;
-
-                continue;
+                continue; // dibebaskan
             }
             if (in_array($kelas->id, $kelasTerisiIds)) {
                 continue; // sudah mengisi
@@ -54,7 +56,11 @@ class RekapPengisianJurnal
             'totalGuru' => $kelasAktif->pluck('guru_id')->filter()->unique()->count(),
             'belumPerGuru' => $belumPerGuru,
             'jumlahBelum' => count($belumPerGuru),
-            'jumlahKelasLibur' => $jumlahKelasLibur,
+            'jumlahKelasLibur' => count($kelasLiburIds),
+            'kelasLibur' => $liburList->map(fn ($l) => [
+                'nama' => $l->kelas?->nama ?? ('Kelas #'.$l->kelas_id),
+                'keterangan' => $l->keterangan,
+            ])->all(),
         ];
     }
 }

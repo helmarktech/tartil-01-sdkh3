@@ -60,6 +60,12 @@
             </div>
             <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">{{ $sudahIsi }}/{{ $jurnalHariIni['totalGuru'] }} guru</div>
         </div>
+        @if(count($jurnalHariIni['kelasLibur'] ?? []) > 0)
+        <div style="font-size: 12px; color: #856404; margin-bottom: 10px;">
+            <span style="font-weight: 600;">Libur hari ini:</span>
+            {{ implode(', ', array_map(fn ($l) => $l['nama'].($l['keterangan'] ? ' ('.$l['keterangan'].')' : ''), $jurnalHariIni['kelasLibur'])) }}
+        </div>
+        @endif
         @if($jurnalHariIni['jumlahBelum'] > 0)
         <div style="font-size: 12px; font-weight: 600; color: #A85A52; margin-bottom: 8px;">Belum mengisi:</div>
         <div style="display: flex; flex-direction: column; gap: 6px;">

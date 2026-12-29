@@ -184,4 +184,21 @@ class JurnalPengingatAdminTest extends TestCase
                 return $guru['nama'] === 'Guru Belum' && $guru['kelas'] === ['BQ 2'];
             });
     }
+
+    public function test_dashboard_menampilkan_info_kelas_libur(): void
+    {
+        KelasLibur::create([
+            'kelas_id' => $this->kelasBelum->id,
+            'tanggal' => now()->toDateString(),
+            'keterangan' => 'Ujian sekolah',
+            'created_by' => $this->admin->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Libur hari ini')
+            ->assertSee('BQ 2')
+            ->assertSee('Ujian sekolah');
+    }
 }
