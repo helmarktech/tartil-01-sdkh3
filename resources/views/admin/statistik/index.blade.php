@@ -178,173 +178,135 @@
         </div>
     </div>
 
-    {{-- ══════ TAHFIDZ & HAFALAN RINGKASAN ══════ --}}
-    @if(!empty($chartData['tahfidz']) && ($chartData['tahfidz']['totalKelasTahfidz'] ?? 0) > 0)
-    <div class="stat-card" style="margin-bottom: 24px;">
-        <div class="stat-card-title">&#128218; Tahfidz & Hafalan — Ringkasan Kumulatif</div>
-        <div class="summary-grid">
-            <div class="summary-box">
-                <div class="val">{{ $chartData['tahfidz']['totalKelasTahfidz'] ?? 0 }}</div>
-                <div class="lbl">Kelas</div>
-            </div>
-            <div class="summary-box">
-                <div class="val">{{ $chartData['tahfidz']['totalSiswaTahfidz'] ?? 0 }}</div>
-                <div class="lbl">Siswa</div>
-            </div>
-            <div class="summary-box">
-                <div class="val">{{ $chartData['tahfidz']['totalJuzEntries'] ?? 0 }}</div>
-                <div class="lbl">Total Setoran Juz</div>
-            </div>
-            <div class="summary-box">
-                <div class="val">
-                    {{ !empty($chartData['tahfidz']['perKelas']) ? round(collect($chartData['tahfidz']['perKelas'])->avg('avgJuz'), 1) : 0 }}
-                </div>
-                <div class="lbl">Rata-rata Juz per Kelas</div>
-            </div>
+    {{-- ══════ PERBANDINGAN HAFALAN PER TA ══════ --}}
+    <div class="grid-2" style="margin-bottom: 20px;">
+        <div class="stat-card">
+            <div class="stat-card-title">&#128218; Juz Tuntas per Tahun Ajaran</div>
+            <div class="chart-container"><canvas id="chartHafalan"></canvas></div>
         </div>
-
-        @if(!empty($chartData['tahfidz']['perKelas']))
-        <div style="margin-top: 16px;">
-            <div style="font-size: 12px; font-weight: 700; color: #555; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;">Per Kelas</div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;">
-                @foreach($chartData['tahfidz']['perKelas'] as $kelas)
-                <div style="background: #f8faf8; border-radius: 8px; padding: 14px; border-left: 3px solid #0c8a5f;">
-                    <div style="font-weight: 700; color: #1a1a2e; font-size: 14px;">{{ $kelas['nama'] }}</div>
-                    <div style="font-size: 11px; color: #888; margin-bottom: 10px;">Guru: {{ $kelas['guru'] }} &middot; {{ $kelas['totalSiswa'] }} siswa</div>
-                    <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-                        <span style="color: #555;">Rata-rata juz</span>
-                        <span style="font-weight: 700; color: #0c8a5f;">{{ $kelas['avgJuz'] }}</span>
-                    </div>
-                    @if(!empty($kelas['topSiswa']))
-                    <div style="font-size: 10px; color: #555; margin-top: 8px; line-height: 1.5;">
-                        <span style="font-weight: 600;">Top:</span>
-                        @foreach($kelas['topSiswa'] as $s)
-                            {{ $s['siswa']['nama'] ?? '-' }} ({{ $s['juzHafal'] }} juz){{ !$loop->last ? ', ' : '' }}
-                        @endforeach
-                    </div>
-                    @endif
-                </div>
-                @endforeach
-            </div>
-        </div>
-        @endif
-    </div>
-    @endif
-
-    {{-- ══════ PER TA: Ringkasan + Munaqosyah ══════ --}}
-    @foreach($chartData['taLabels'] as $taIdx => $ta)
-        @php
-            $taData = $chartData['perTA'][$ta] ?? null;
-            $taMq = $chartData['munaqosyah'][$ta] ?? [];
-            $isAktif = $taIdx === count($chartData['taLabels']) - 1;
-        @endphp
-        <div class="ta-section">
-            <div class="ta-header">
-                <span>TA {{ $ta }}</span>
-                <span class="ta-status" style="background: {{ $isAktif ? '#d4edda' : '#f5f5f5' }}; color: {{ $isAktif ? '#155724' : '#888' }};">
-                    {{ $isAktif ? 'TA AKTIF' : 'TA SELESAI' }}
-                </span>
-            </div>
-
-            {{-- Ringkasan per TA --}}
-            <div class="summary-grid">
-                <div class="summary-box">
-                    <div class="val">{{ $taData['totalSiswa'] ?? 0 }}</div>
-                    <div class="lbl">Total Siswa</div>
-                </div>
-                <div class="summary-box">
-                    <div class="val" style="color: #1565c0;">{{ $taData['totalSemester'] ?? 0 }}</div>
-                    <div class="lbl">Semester</div>
-                </div>
-                <div class="summary-box">
-                    <div class="val" style="color: #e65100;">{{ $taData['rataR2Akhir'] ?? 0 }}</div>
-                    <div class="lbl">Nilai Rapor Rata-rata</div>
-                </div>
-                <div class="summary-box">
-                    <div class="val" style="color: #6a1b9a;">{{ $taData['rataMengaji'] ?? 0 }}</div>
-                    <div class="lbl">Mengaji Rata-rata (hari)</div>
-                </div>
-            </div>
-
-            {{-- Munaqosyah per TA --}}
-            @if(!empty($taMq))
-                <div class="stat-card" style="margin-bottom: 16px;">
-                    <div class="stat-card-title">&#127942; Munaqosyah TA {{ $ta }} — Total & Persentase Kelulusan</div>
-                    <div class="grid-2">
-                        {{-- Bar Chart --}}
-                        <div class="chart-container" style="height: 220px;">
-                            <canvas id="chartMqBar{{ $taIdx }}"></canvas>
-                        </div>
-                        {{-- Progress Bars + Detail Ujian --}}
-                        <div>
-                            @foreach($taMq as $i => $mq)
-                                <div class="mq-bar-item" style="border-left-color: {{ ['#0c8a5f', '#1565c0', '#e65100'][$loop->index % 3] }}">
-                                    <div class="mq-bar-label">
-                                        {{ $mq['label'] }}
-                                        @if($mq['jumlahUjian'] > 1)
-                                            <span style="font-size: 10px; color: #888; font-weight: 400;">({{ $mq['jumlahUjian'] }} ujian)</span>
-                                        @endif
-                                    </div>
-                                    <div class="mq-bar-track">
-                                        <div class="mq-bar-fill {{ ['badge-green', 'badge-blue', 'badge-orange'][$loop->index % 3] }}" style="width: {{ $mq['persentaseLulus'] }}%;">
-                                            {{ $mq['persentaseLulus'] }}%
-                                        </div>
-                                    </div>
-                                    <div style="display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; color: #666;">
-                                        <span>Total: {{ $mq['total'] }} peserta</span>
-                                        <span>Lulus: {{ $mq['lulus'] }} | Tidak: {{ $mq['tidakLulus'] }}</span>
-                                    </div>
-
-                                    {{-- Detail per ujian (expandable) --}}
-                                    @if(!empty($mq['detailUjian']) && count($mq['detailUjian']) > 1)
-                                        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e0e0e0;">
-                                            <div style="font-size: 10px; font-weight: 700; color: #555; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Detail per Ujian</div>
-                                            @foreach($mq['detailUjian'] as $uj)
-                                                <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #f8faf8; border-radius: 6px; margin-bottom: 4px; font-size: 11px;">
-                                                    <div style="display: flex; align-items: center; gap: 8px;">
-                                                        <span style="width: 6px; height: 6px; border-radius: 50%; background: {{ $uj['persentaseLulus'] >= 70 ? '#0c8a5f' : ($uj['persentaseLulus'] >= 50 ? '#e65100' : '#ef5350') }};"></span>
-                                                        <span style="font-weight: 600; color: #333;">{{ $uj['nama'] }}</span>
-                                                        <span style="color: #888;">{{ $uj['tanggal'] }}</span>
-                                                    </div>
-                                                    <div style="display: flex; align-items: center; gap: 12px;">
-                                                        <span style="color: #666;">{{ $uj['total'] }} peserta</span>
-                                                        <span style="font-weight: 700; color: {{ $uj['persentaseLulus'] >= 70 ? '#0c8a5f' : ($uj['persentaseLulus'] >= 50 ? '#e65100' : '#ef5350') }};">{{ $uj['persentaseLulus'] }}%</span>
-                                                        <span style="color: #888;">({{ $uj['lulus'] }}L / {{ $uj['tidakLulus'] }}TL)</span>
-                                                    </div>
-                                                </div>
-                                            @endforeach
-                                        </div>
-                                    @elseif(!empty($mq['detailUjian']) && count($mq['detailUjian']) === 1)
-                                        @php $uj = $mq['detailUjian'][0]; @endphp
-                                        <div style="margin-top: 8px; font-size: 11px; color: #888; padding-left: 4px;">
-                                            {{ $uj['nama'] }} &middot; {{ $uj['tanggal'] }} &middot; {{ $uj['total'] }} peserta
-                                        </div>
-                                    @endif
-                                </div>
+        <div class="stat-card">
+            <div class="stat-card-title">&#128218; Hafalan — Ringkasan per Tahun Ajaran</div>
+            <div class="table-responsive">
+                <table class="table-tartil" style="font-size: 13px;">
+                    <thead>
+                        <tr>
+                            <th>Metrik</th>
+                            @foreach($chartData['taLabels'] as $ta)
+                            <th style="text-align: center;">TA {{ $ta }}@if($loop->last) <span class="badge-success" style="font-size: 9px;">AKTIF</span>@endif</th>
                             @endforeach
-                        </div>
-                    </div>
-                    {{-- Doughnut Charts --}}
-                    <div class="doughnut-grid" style="margin-top: 16px;">
-                        @foreach($taMq as $i => $mq)
-                            <div style="text-align: center;">
-                                <div style="height: 160px; margin: 0 auto; max-width: 200px;">
-                                    <canvas id="chartMqPie{{ $taIdx }}_{{ $loop->index }}"></canvas>
-                                </div>
-                                <div style="font-size: 12px; color: #555; margin-top: 8px;">
-                                    <strong style="color: #0c8a5f;">{{ $mq['persentaseLulus'] }}%</strong> kelulusan
-                                    <span style="color: #888;">({{ $mq['lulus'] }}/{{ $mq['total'] }})</span>
-                                    @if($mq['jumlahUjian'] > 1)
-                                        <div style="font-size: 10px; color: #888; margin-top: 2px;">{{ $mq['jumlahUjian'] }} ujian</div>
-                                    @endif
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            @endif
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Setoran Hafal (entri)</td>
+                            @foreach($chartData['taLabels'] as $ta)
+                            <td style="text-align: center;">{{ $chartData['hafalanTA'][$ta]['setoran'] ?? 0 }}</td>
+                            @endforeach
+                        </tr>
+                        <tr>
+                            <td>Juz Tuntas</td>
+                            @foreach($chartData['taLabels'] as $ta)
+                            <td style="text-align: center;"><strong>{{ $chartData['hafalanTA'][$ta]['juzTuntas'] ?? 0 }}</strong></td>
+                            @endforeach
+                        </tr>
+                        <tr>
+                            <td>Siswa Menyetor</td>
+                            @foreach($chartData['taLabels'] as $ta)
+                            <td style="text-align: center;">{{ $chartData['hafalanTA'][$ta]['siswaPenyetor'] ?? 0 }}</td>
+                            @endforeach
+                        </tr>
+                        <tr>
+                            <td>Rata-rata Juz per Siswa</td>
+                            @foreach($chartData['taLabels'] as $ta)
+                            <td style="text-align: center;">{{ $chartData['hafalanTA'][$ta]['rataJuzPerSiswa'] ?? 0 }}</td>
+                            @endforeach
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
-    @endforeach
+    </div>
+
+    {{-- ══════ PERBANDINGAN RINGKASAN PER TA ══════ --}}
+    @php
+        // Agregat munaqosyah per TA untuk baris tabel perbandingan
+        $mqRows = [];
+        foreach ($chartData['taLabels'] as $ta) {
+            $mqT = collect($chartData['munaqosyah'][$ta] ?? []);
+            $peserta = $mqT->sum('total');
+            $lulus = $mqT->sum('lulus');
+            $mqRows[$ta] = [
+                'peserta' => $peserta,
+                'lulus' => $lulus,
+                'persen' => $peserta > 0 ? round(($lulus / $peserta) * 100, 1) : 0,
+            ];
+        }
+    @endphp
+    <div class="stat-card" style="margin-bottom: 20px;">
+        <div class="stat-card-title">&#128202; Perbandingan Ringkasan per Tahun Ajaran</div>
+        <div class="table-responsive">
+            <table class="table-tartil" style="font-size: 13px;">
+                <thead>
+                    <tr>
+                        <th>Metrik</th>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <th style="text-align: center;">TA {{ $ta }}@if($loop->last) <span class="badge-success" style="font-size: 9px;">AKTIF</span>@endif</th>
+                        @endforeach
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Total Siswa</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;"><strong>{{ $chartData['perTA'][$ta]['totalSiswa'] ?? 0 }}</strong></td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>Jumlah Semester</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;">{{ $chartData['perTA'][$ta]['totalSemester'] ?? 0 }}</td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>Nilai Rapor Rata-rata</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;">{{ $chartData['perTA'][$ta]['rataR2Akhir'] ?? 0 }}</td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>Mengaji Rata-rata (hari)</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;">{{ $chartData['perTA'][$ta]['rataMengaji'] ?? 0 }}</td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>Peserta Munaqosyah</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;">{{ $mqRows[$ta]['peserta'] }}</td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>Lulus Munaqosyah</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;">{{ $mqRows[$ta]['lulus'] }}</td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>% Kelulusan Munaqosyah</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;">{{ $mqRows[$ta]['persen'] }}%</td>
+                        @endforeach
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {{-- ══════ PERBANDINGAN MUNAQOSYAH PER TINGKAT ══════ --}}
+    <div class="stat-card" style="margin-bottom: 20px;">
+        <div class="stat-card-title">&#127942; Perbandingan Munaqosyah per TA — % Kelulusan per Tingkat</div>
+        <div class="chart-container"><canvas id="chartMqCompare"></canvas></div>
+    </div>
 
     <script>
     const labels = @json($chartData['semesterLabels'] ?? []);
@@ -429,145 +391,42 @@
         }
     });
 
-    // Munaqosyah Charts per TA
-    @foreach($chartData['taLabels'] as $taIdx => $ta)
-        @if(!empty($chartData['munaqosyah'][$ta]))
-            // Bar chart
-            new Chart(document.getElementById('chartMqBar{{ $taIdx }}'), {
-                type: 'bar',
-                data: {
-                    labels: @json(array_column($chartData['munaqosyah'][$ta], 'label')),
-                    datasets: [
-                        { label: 'Lulus', data: @json(array_column($chartData['munaqosyah'][$ta], 'lulus')), backgroundColor: colors.green, borderRadius: 4 },
-                        { label: 'Tidak Lulus', data: @json(array_column($chartData['munaqosyah'][$ta], 'tidakLulus')), backgroundColor: '#ef5350', borderRadius: 4 }
-                    ]
-                },
-                options: {
-                    responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
-                    scales: { y: { beginAtZero: true, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
-                }
-            });
-
-            // Doughnut charts
-            @foreach($chartData['munaqosyah'][$ta] as $i => $mq)
-                new Chart(document.getElementById('chartMqPie{{ $taIdx }}_{{ $loop->index }}'), {
-                    type: 'doughnut',
-                    data: {
-                        labels: ['Lulus', 'Tidak Lulus'],
-                        datasets: [{
-                            data: [{{ $mq['lulus'] }}, {{ $mq['tidakLulus'] }}],
-                            backgroundColor: [colors.green, '#ef5350'],
-                            borderWidth: 0,
-                        }]
-                    },
-                    options: {
-                        responsive: true, maintainAspectRatio: false,
-                        plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } }
-                    }
-                });
-            @endforeach
-        @endif
-    @endforeach
-    // Chart: Distribusi Kualitas Tahfidz
-    @if(!empty($chartData['tahfidz']['distribusiKualitas']))
-    new Chart(document.getElementById('chartKualitasTahfidz'), {
-        type: 'doughnut',
+    // Chart: Perbandingan Munaqosyah per TA per tingkat
+    new Chart(document.getElementById('chartMqCompare'), {
+        type: 'bar',
         data: {
-            labels: @json(array_map(fn($k) => \App\Models\HafalanTahfidz::labelKualitas($k), array_keys($chartData['tahfidz']['distribusiKualitas']))),
+            labels: @json(array_map(fn($ta) => 'TA '.$ta, $chartData['taLabels'] ?? [])),
+            datasets: [
+                { label: 'Unit', data: @json(array_map(fn($ta) => $chartData['munaqosyah'][$ta]['unit']['persentaseLulus'] ?? 0, $chartData['taLabels'])), backgroundColor: colors.green, borderRadius: 4 },
+                { label: 'Yayasan', data: @json(array_map(fn($ta) => $chartData['munaqosyah'][$ta]['yayasan']['persentaseLulus'] ?? 0, $chartData['taLabels'])), backgroundColor: colors.blue, borderRadius: 4 },
+                { label: 'Pesantren', data: @json(array_map(fn($ta) => $chartData['munaqosyah'][$ta]['pesantren']['persentaseLulus'] ?? 0, $chartData['taLabels'])), backgroundColor: colors.orange, borderRadius: 4 },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+            scales: { y: { beginAtZero: true, max: 100, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+        }
+    });
+
+    // Chart: Juz Tuntas per TA
+    new Chart(document.getElementById('chartHafalan'), {
+        type: 'bar',
+        data: {
+            labels: @json(array_map(fn($ta) => 'TA '.$ta, $chartData['taLabels'] ?? [])),
             datasets: [{
-                data: @json(array_values($chartData['tahfidz']['distribusiKualitas'])),
-                backgroundColor: ['#0c8a5f', '#1565c0', '#e65100', '#ef5350'],
-                borderWidth: 0,
+                label: 'Juz Tuntas',
+                data: @json(array_map(fn($ta) => $chartData['hafalanTA'][$ta]['juzTuntas'] ?? 0, $chartData['taLabels'])),
+                backgroundColor: colors.purple, borderRadius: 4,
             }]
         },
         options: {
             responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } }
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
         }
     });
-    @endif
     </script>
-
-    {{-- ══════ TAHFIDZ SECTION ══════ --}}
-    @if(!empty($chartData['tahfidz']['totalKelasTahfidz']) && $chartData['tahfidz']['totalKelasTahfidz'] > 0)
-    <div class="ta-section" style="margin-top: 32px;">
-        <div class="ta-header">
-            <span>&#128218; Tahfidz</span>
-        </div>
-
-        <div class="summary-grid">
-            <div class="summary-box">
-                <div class="val">{{ $chartData['tahfidz']['totalKelasTahfidz'] }}</div>
-                <div class="lbl">Kelas Tahfidz</div>
-            </div>
-            <div class="summary-box">
-                <div class="val" style="color: #1565c0;">{{ $chartData['tahfidz']['totalSiswaTahfidz'] }}</div>
-                <div class="lbl">Siswa Tahfidz</div>
-            </div>
-            <div class="summary-box">
-                <div class="val" style="color: #e65100;">{{ $chartData['tahfidz']['totalJuzEntries'] }}</div>
-                <div class="lbl">Total Juz Dihafal</div>
-            </div>
-            <div class="summary-box">
-                <div class="val" style="color: #6a1b9a;">
-                    {{ !empty($chartData['tahfidz']['distribusiKualitas']) ? round(array_sum($chartData['tahfidz']['distribusiKualitas']) / max(count($chartData['tahfidz']['distribusiKualitas']), 1), 0) : 0 }}
-                </div>
-                <div class="lbl">Rata-rata Entry</div>
-            </div>
-        </div>
-
-        {{-- Distribusi Kualitas --}}
-        @if(!empty($chartData['tahfidz']['distribusiKualitas']))
-        <div class="stat-card" style="margin-bottom: 16px;">
-            <div class="stat-card-title">&#127942; Distribusi Kualitas Hafalan</div>
-            <div class="grid-2">
-                <div class="chart-container" style="height: 200px;">
-                    <canvas id="chartKualitasTahfidz"></canvas>
-                </div>
-                <div>
-                    @foreach($chartData['tahfidz']['distribusiKualitas'] as $kualitas => $total)
-                        <div class="mq-bar-item" style="border-left-color: {{ ['#0c8a5f', '#1565c0', '#e65100', '#ef5350'][array_search($kualitas, array_keys($chartData['tahfidz']['distribusiKualitas'])) % 4] }};">
-                            <div class="mq-bar-label">{{ \App\Models\HafalanTahfidz::labelKualitas($kualitas) }}</div>
-                            <div class="mq-bar-track">
-                                @php $maxVal = max($chartData['tahfidz']['distribusiKualitas']) ?: 1; @endphp
-                                <div class="mq-bar-fill {{ ['badge-green', 'badge-blue', 'badge-orange', ''][array_search($kualitas, array_keys($chartData['tahfidz']['distribusiKualitas'])) % 4] }}" style="width: {{ ($total / $maxVal) * 100 }}%;">
-                                    {{ $total }}
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-        </div>
-        @endif
-
-        {{-- Per Kelas --}}
-        @if(!empty($chartData['tahfidz']['perKelas']))
-        <div class="stat-card">
-            <div class="stat-card-title">&#128218; Per Kelas Tahfidz</div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px;">
-                @foreach($chartData['tahfidz']['perKelas'] as $kt)
-                <div style="background: #f8faf8; border: 1px solid #e8f5e9; border-radius: 10px; padding: 16px;">
-                    <div style="font-size: 14px; font-weight: 700; color: #1a1a2e; margin-bottom: 4px;">{{ $kt['nama'] }}</div>
-                    <div style="font-size: 11px; color: #888; margin-bottom: 12px;">Guru: {{ $kt['guru'] }} &middot; {{ $kt['totalSiswa'] }} siswa &middot; Rata-rata {{ $kt['avgJuz'] }} juz</div>
-
-                    @if(!empty($kt['topSiswa']))
-                        <div style="font-size: 10px; font-weight: 700; color: #555; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">Top Siswa</div>
-                        @foreach($kt['topSiswa'] as $ts)
-                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #e8f5e9; font-size: 12px;">
-                            <span style="font-weight: 600;">{{ $ts['siswa']['nama'] }}</span>
-                            <span style="background: #0c8a5f; color: #fff; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: 700;">{{ $ts['juzHafal'] }} juz</span>
-                        </div>
-                        @endforeach
-                    @endif
-                </div>
-                @endforeach
-            </div>
-        </div>
-        @endif
-    </div>
-    @endif
 
 @endif
 @endsection

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\GuruTartil;
+use App\Models\HafalanTahfidz;
 use App\Models\JurnalHarian;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
@@ -103,6 +104,26 @@ class StatistikDashboardTest extends TestCase
                 'status_siswa' => 'aktif',
             ]);
         }
+
+        // Hafalan: 2 juz tuntas (1 siswa) di semester berjalan, 1 juz di semester ditutup
+        foreach ([1, 30] as $juz) {
+            HafalanTahfidz::create([
+                'siswa_id' => $siswaIds[0],
+                'semester_id' => $this->semesterBerjalan->id,
+                'kelas_id' => $kelas->id,
+                'juz' => $juz,
+                'status' => 'hafal',
+                'tanggal_hafalan' => '2026-12-21',
+            ]);
+        }
+        HafalanTahfidz::create([
+            'siswa_id' => $siswaIds[1],
+            'semester_id' => $this->semesterDitutup->id,
+            'kelas_id' => $kelas->id,
+            'juz' => 5,
+            'status' => 'hafal',
+            'tanggal_hafalan' => '2025-11-10',
+        ]);
     }
 
     public function test_api_statistik_semester_berjalan_pakai_data_live(): void
@@ -129,6 +150,24 @@ class StatistikDashboardTest extends TestCase
         $this->assertSame(3, $data['perTA']['2026/2027']['totalSiswa']);
         $this->assertEquals(2.0, $data['perTA']['2026/2027']['rataMengaji']);
         $this->assertSame(2, $data['perTA']['2025/2026']['totalSiswa']);
+
+        // Hafalan per TA (perbandingan): TA berjalan 2 juz tuntas dari 1 siswa,
+        // TA ditutup 1 juz tuntas
+        $this->assertSame(2, $data['hafalanTA']['2026/2027']['juzTuntas']);
+        $this->assertSame(2, $data['hafalanTA']['2026/2027']['setoran']);
+        $this->assertSame(1, $data['hafalanTA']['2026/2027']['siswaPenyetor']);
+        $this->assertEquals(2.0, $data['hafalanTA']['2026/2027']['rataJuzPerSiswa']);
+        $this->assertSame(1, $data['hafalanTA']['2025/2026']['juzTuntas']);
+    }
+
+    public function test_halaman_statistik_menampilkan_perbandingan(): void
+    {
+        $this->actingAs($this->admin)
+            ->get(route('admin.statistik.index'))
+            ->assertOk()
+            ->assertSee('Perbandingan Ringkasan per Tahun Ajaran')
+            ->assertSee('Juz Tuntas per Tahun Ajaran')
+            ->assertSee('Perbandingan Munaqosyah per TA');
     }
 
     public function test_dashboard_admin_menampilkan_total_live(): void

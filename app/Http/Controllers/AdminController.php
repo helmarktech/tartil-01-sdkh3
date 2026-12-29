@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\StatistikTahunanExport;
 use App\Models\Guru;
 use App\Models\GuruReguler;
+use App\Models\HafalanTahfidz;
 use App\Models\JurnalHarian;
 use App\Models\Kelas;
 use App\Models\KelasLibur;
@@ -2526,8 +2527,25 @@ class AdminController extends Controller
             }
         }
 
-        // ══════ DATA TAHFIDZ ══════
-        $data['tahfidz'] = TahfidzController::buildTahfidzData();
+        // ══════ HAFALAN PER TA — perbandingan sederhana per tahun ajaran ══════
+        $data['hafalanTA'] = [];
+        foreach ($taList as $ta) {
+            $semIds = Semester::where('tahun_ajaran', $ta)->pluck('id');
+
+            $setorans = HafalanTahfidz::where('status', 'hafal')
+                ->whereIn('semester_id', $semIds)
+                ->get(['siswa_id', 'juz']);
+
+            $juzTuntas = $setorans->map(fn ($h) => $h->siswa_id.'|'.$h->juz)->unique()->count();
+            $siswaPenyetor = $setorans->pluck('siswa_id')->unique()->count();
+
+            $data['hafalanTA'][$ta] = [
+                'setoran' => $setorans->count(),
+                'juzTuntas' => $juzTuntas,
+                'siswaPenyetor' => $siswaPenyetor,
+                'rataJuzPerSiswa' => $siswaPenyetor > 0 ? round($juzTuntas / $siswaPenyetor, 1) : 0,
+            ];
+        }
 
         return $data;
     }
