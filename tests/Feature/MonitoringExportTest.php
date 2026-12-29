@@ -233,6 +233,52 @@ class MonitoringExportTest extends TestCase
         }
     }
 
+    public function test_persen_mutasi_dihitung_dari_pertemuan_sejak_masuk_bukan_hari_kerja(): void
+    {
+        // Regresi kasus "Abimana": siswa mutasi yang tanggal masuknya lebih awal
+        // dari total pertemuan kelas. Rumus lama (hari kerja sejak tanggal masuk)
+        // membuat penyebut melebihi pertemuan yang mungkin → persen terkunci rendah.
+        $kelasReguler = KelasReguler::first();
+        $guruId = $this->kelas->guru_id;
+
+        $mutasi = Siswa::create([
+            'nis' => '2526010', 'nama' => 'Siswa Mutasi', 'no_hp' => '081111111120',
+            'password' => bcrypt('password'), 'jenis_kelamin' => 'L',
+            'kelas_reguler_id' => $kelasReguler->id, 'kelas_tartil_id' => $this->kelas->id,
+            'tanggal_masuk' => '2026-07-14',
+            'tanggal_masuk_kelas_tartil' => '2026-12-20', 'status' => 'aktif',
+        ]);
+
+        // 2 pertemuan SETELAH tanggal masuk (Senin & Selasa, hari aktif)
+        foreach (['2026-12-21', '2026-12-22'] as $tanggal) {
+            JurnalHarian::create([
+                'semester_id' => $this->semester->id,
+                'kelas_id' => $this->kelas->id,
+                'guru_id' => $guruId,
+                'siswa_id' => $mutasi->id,
+                'tanggal' => $tanggal,
+                'penilaian' => 'B',
+            ]);
+        }
+
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.jurnal.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+
+        foreach ($spreadsheet->getSheet(0)->toArray() as $row) {
+            if (($row[1] ?? null) === '2526010') {
+                // Penyebut = 2 pertemuan sejak masuk → 2/2 = 100% (bukan 2/4 hari kerja = 50%)
+                $this->assertSame('Mutasi (target 2)', $row[3]);
+                $this->assertSame('100%', $row[8]);
+
+                return;
+            }
+        }
+
+        $this->fail('Baris siswa mutasi tidak ditemukan di export progress jurnal.');
+    }
+
     public function test_siswa_hantu_di_snapshot_tidak_muncul_di_progress(): void
     {
         // Siswa "hantu": anggota aktif kelas LAIN, tapi ada baris snapshot ke kelas ini

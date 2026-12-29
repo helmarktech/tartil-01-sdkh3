@@ -127,8 +127,9 @@ class ProgressJurnalController extends Controller
             ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
             ->toArray();
 
-        // Total pertemuan kelas = unik tanggal aktif/non-libur yang sudah ada jurnal (sama untuk semua siswa)
-        $totalHariKelas = JurnalHarian::where('kelas_id', $kelasId)
+        // Daftar tanggal pertemuan kelas = unik tanggal aktif/non-libur yang sudah ada jurnal.
+        // Dipakai sebagai penyebut persentase (per siswa: hanya pertemuan sejak dia masuk).
+        $tanggalKelas = JurnalHarian::where('kelas_id', $kelasId)
             ->where('semester_id', $semesterId)
             ->distinct('tanggal')
             ->pluck('tanggal')
@@ -139,7 +140,9 @@ class ProgressJurnalController extends Controller
                     && $this->isHariAktif($tgl)
                     && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
             })
-            ->count();
+            ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
+            ->values();
+        $totalHariKelas = $tanggalKelas->count();
 
         foreach ($siswas as $siswa) {
             $jurnalRows = JurnalHarian::where('siswa_id', $siswa->id)
@@ -162,20 +165,20 @@ class ProgressJurnalController extends Controller
             // Total pertemuan yang ditampilkan sama untuk semua siswa (total pertemuan kelas)
             $totalHari = $totalHariKelas;
 
-            // Penyesuaian target untuk siswa mutasi
+            // Penyesuaian penyebut untuk siswa mutasi: hanya pertemuan yang digelar
+            // kelas SEJAK tanggal masuknya — bukan hari kerja sejak tanggal masuk
+            // (rumus lama bisa melebihi total pertemuan kelas bila siswa "masuk"
+            // sebelum kelas dibuat, sehingga persentase terkunci rendah).
             $targetDinamis = null;
-            $persenSiswa = 0;
-            if ($siswa->isMutasi && $semester) {
-                $targetDinamis = $siswa->getTargetPertemuanDinamis($semester);
-                if ($targetDinamis && $targetDinamis > 0) {
-                    $persenSiswa = min(100, round(($hadirDinilai / $targetDinamis) * 100));
-                }
-            } else {
-                // Siswa reguler: persentase dari total pertemuan kelas
-                $persenSiswa = $totalHariKelas > 0
-                    ? min(100, round(($hadirDinilai / $totalHariKelas) * 100))
-                    : 0;
+            if ($siswa->isMutasi && $siswa->tanggal_masuk_kelas_tartil) {
+                $masukStr = Carbon::parse($siswa->tanggal_masuk_kelas_tartil)->format('Y-m-d');
+                $targetDinamis = $tanggalKelas->filter(fn ($t) => $t >= $masukStr)->count();
             }
+
+            $penyebut = $targetDinamis !== null ? max(1, $targetDinamis) : $totalHariKelas;
+            $persenSiswa = $penyebut > 0
+                ? min(100, round(($hadirDinilai / $penyebut) * 100))
+                : 0;
 
             $detailSiswa[] = [
                 'siswa' => $siswa,
