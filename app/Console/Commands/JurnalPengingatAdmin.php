@@ -53,6 +53,7 @@ class JurnalPengingatAdmin extends Command
         }
 
         $terkirim = 0;
+        $terlewati = 0;
         foreach (User::where('role', 'admin')->get() as $admin) {
             // Dedup: satu notifikasi per admin per tanggal
             $sudahAda = $admin->notifications()
@@ -60,6 +61,8 @@ class JurnalPengingatAdmin extends Command
                 ->where('data->tipe', 'jurnal_pengingat')
                 ->exists();
             if ($sudahAda) {
+                $terlewati++;
+
                 continue;
             }
 
@@ -73,6 +76,9 @@ class JurnalPengingatAdmin extends Command
         }
 
         $this->info("{$judul} — {$jumlahBelum}/{$totalGuru} guru belum mengisi. Notifikasi terkirim ke {$terkirim} admin.");
+        if ($terkirim === 0 && $terlewati > 0) {
+            $this->comment("{$terlewati} admin sudah menerima notifikasi untuk tanggal ini (anti-duplikat) — bukan error.");
+        }
 
         return self::SUCCESS;
     }

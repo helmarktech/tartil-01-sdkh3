@@ -109,6 +109,8 @@ class JurnalPengingatAdminTest extends TestCase
         Artisan::call('jurnal:pengingat-admin');
 
         $this->assertSame(1, $this->notifikasiAdmin()->count());
+        // Output menjelaskan skip anti-duplikat (bukan error)
+        $this->assertStringContainsString('anti-duplikat', Artisan::output());
     }
 
     public function test_akhir_pekan_tidak_dikirim(): void
