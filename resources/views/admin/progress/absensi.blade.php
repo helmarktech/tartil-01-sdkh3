@@ -97,7 +97,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                     <div>
                         <div style="font-weight: 600; font-size: 14px;">{{ $kelas->nama }}</div>
-                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">{{ $p['terisi'] }}/{{ $p['total_slot'] }} slot ({{ $p['jumlah_siswa'] }} siswa × {{ $p['jumlah_hari'] }} hari)</div>
+                        <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">{{ $p['terisi'] }}/{{ $p['total_slot'] }} slot ({{ $p['jumlah_siswa'] }} siswa × {{ $p['jumlah_hari'] }} pertemuan)</div>
                     </div>
                     <div style="text-align: right;">
                         <div style="font-size: 20px; font-weight: 700; color: {{ $p['persen'] >= 90 ? '#5A7D5A' : ($p['persen'] >= 75 ? '#8B9A4A' : '#A85A52') }};">

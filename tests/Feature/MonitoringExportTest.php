@@ -233,6 +233,19 @@ class MonitoringExportTest extends TestCase
         }
     }
 
+    public function test_progress_absensi_kelas_konsisten_dengan_tabel_per_siswa(): void
+    {
+        // Fixture: 2 siswa × 5 pertemuan, semua terisi B/C/K → 10 dari 10 entry.
+        // Rumus lama (siswa × hari efektif teoritis ~130 hari) menampilkan ~4%
+        // padahal tabel per siswa 100%. Basis baru = entry nyata → 100%.
+        $spreadsheet = $this->loadSpreadsheet('admin.progress.absensi.export', [
+            'semester_id' => $this->semester->id,
+            'kelas_id' => $this->kelas->id,
+        ]);
+
+        $this->assertContains('Terisi: 10 dari 10 slot (100%)', $this->sheetValues($spreadsheet));
+    }
+
     public function test_persen_mutasi_dihitung_dari_pertemuan_sejak_masuk_bukan_hari_kerja(): void
     {
         // Regresi kasus "Abimana": siswa mutasi yang tanggal masuknya lebih awal

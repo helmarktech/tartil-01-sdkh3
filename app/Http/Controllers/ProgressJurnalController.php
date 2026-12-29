@@ -639,7 +639,7 @@ class ProgressJurnalController extends Controller
             $export = new SimpleTableExport(
                 'PROGRESS ABSENSI — SEMUA KELAS',
                 ['Semester: '.$semester->nama.' ('.$semester->tanggal_mulai->format('d/m/Y').' - '.$semester->tanggal_selesai->format('d/m/Y').')'],
-                ['No', 'Kelas', 'Guru', 'Jml Siswa', 'Hari Efektif', 'Terisi', 'Total Slot', 'Progress'],
+                ['No', 'Kelas', 'Guru', 'Jml Siswa', 'Pertemuan', 'Terisi', 'Total Slot', 'Progress'],
                 $rows,
                 [5, 16, 24, 10, 12, 10, 11, 10]
             );
@@ -917,11 +917,13 @@ class ProgressJurnalController extends Controller
 
     /**
      * Progress Absensi:
-     * Persentase = total jurnal terisi / (jumlah_siswa × jumlah_hari_efektif) × 100
+     * Persentase = baris jurnal terisi (B/C/K) / total baris jurnal (entry) × 100.
      *
-     * jumlah_hari_efektif = hari kerja (Senin-Kamis) − hari libur yang ditandai
-     * total_yang_seharusnya = setiap siswa seharusnya punya jurnal di setiap hari efektif
-     * terisi = baris jurnal yang sudah ada (dengan nilai B/C/K) pada hari aktif dan bukan libur
+     * Basis perhitungan = ENTRY NYATA yang sudah digelar (bukan hari efektif
+     * teoritis), sehingga konsisten dengan tabel detail per siswa: kelas yang
+     * seluruh pertemuannya sudah dinilai tampil 100% walaupun masih ada hari
+     * efektif yang belum digelar. Kedisiplinan menggelar pertemuan diukur
+     * terpisah oleh Progress Jurnal.
      */
     private function hitungProgressAbsensi($kelasId, $semesterIds): array
     {
@@ -946,26 +948,21 @@ class ProgressJurnalController extends Controller
         $siswaIds = array_unique(array_merge($siswaIds, $siswaIdsJurnal));
         $jumlahSiswa = count($siswaIds);
 
-        // Hitung hari efektif = hari kerja dari tanggal_dibuat − hari libur
-        // Referensi tanggal mulai dari semester yang terhubung ke tahun ajaran
         if ($semester && $kelas) {
             $endDate = min($semester->tanggal_selesai, now());
             $semesterMulai = $semester->tanggal_mulai ?? $semester->tahunAjaran?->tanggal_mulai ?? now()->startOfYear();
             $awalHitung = $kelas->getAwalHitungHari($semesterMulai);
-            $hariKerja = $this->hitungHariKerja($awalHitung, $endDate);
-            $hariLibur = $kelas->jumlahHariLibur($awalHitung, $endDate);
-            $jumlahHari = max(0, $hariKerja - $hariLibur);
 
             $hariLiburList = $kelas->liburs()
                 ->whereBetween('tanggal', [$awalHitung, $endDate])
                 ->pluck('tanggal')
                 ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
                 ->toArray();
+            $hariLibur = count($hariLiburList);
 
-            // Total jurnal yang sudah terisi hanya pada hari aktif dan bukan libur
-            $terisi = JurnalHarian::where('kelas_id', $kelasId)
+            // Baris jurnal pada hari aktif dan bukan libur (basis konsisten dengan tabel detail)
+            $rows = JurnalHarian::where('kelas_id', $kelasId)
                 ->whereIn('semester_id', $semesterIds)
-                ->whereNotNull('penilaian')
                 ->get()
                 ->filter(function ($j) use ($awalHitung, $endDate, $hariLiburList) {
                     $tgl = Carbon::parse($j->tanggal);
@@ -973,29 +970,36 @@ class ProgressJurnalController extends Controller
                     return $tgl->between($awalHitung, $endDate)
                         && $this->isHariAktif($tgl)
                         && ! in_array($tgl->format('Y-m-d'), $hariLiburList);
-                })
+                });
+
+            $terisi = $rows->whereNotNull('penilaian')->count();
+            $totalSlot = $rows->count();
+            // Pertemuan = jumlah tanggal unik yang sudah digelar (bukan hari efektif teoritis)
+            $jumlahHari = $rows->pluck('tanggal')
+                ->map(fn ($t) => Carbon::parse($t)->format('Y-m-d'))
+                ->unique()
                 ->count();
         } else {
-            $jumlahHari = JurnalHarian::where('kelas_id', $kelasId)
-                ->whereIn('semester_id', $semesterIds)
-                ->distinct('tanggal')
-                ->count('tanggal');
             $hariLibur = 0;
             $terisi = JurnalHarian::where('kelas_id', $kelasId)
                 ->whereIn('semester_id', $semesterIds)
                 ->whereNotNull('penilaian')
                 ->count();
+            $totalSlot = JurnalHarian::where('kelas_id', $kelasId)
+                ->whereIn('semester_id', $semesterIds)
+                ->count();
+            $jumlahHari = JurnalHarian::where('kelas_id', $kelasId)
+                ->whereIn('semester_id', $semesterIds)
+                ->distinct('tanggal')
+                ->count('tanggal');
         }
-
-        // Total slot yang seharusnya terisi = siswa × hari efektif
-        $totalSlot = $jumlahSiswa * $jumlahHari;
 
         return [
             'jumlah_siswa' => $jumlahSiswa,
             'jumlah_hari' => $jumlahHari,
             'total_slot' => $totalSlot,
             'terisi' => $terisi,
-            'hari_libur' => $hariLibur ?? 0,
+            'hari_libur' => $hariLibur,
             'persen' => $totalSlot > 0 ? min(100, round(($terisi / $totalSlot) * 100)) : 0,
         ];
     }
