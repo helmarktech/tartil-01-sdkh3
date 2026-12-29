@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\SimpleTableExport;
 use App\Models\Guru;
 use App\Models\HafalanTahfidz;
 use App\Models\IndikatorPenilaian;
@@ -17,6 +18,7 @@ use App\Services\JurnalSiswaService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -763,12 +765,14 @@ class PenilaianRaporInternalController extends Controller
             ->where('status', 'aktif')
             ->first();
 
-        // Ambil kelas guru
+        // Urut jenis di PHP (bukan FIELD() MySQL) agar kompatibel lintas driver
+        $urutanJenis = ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz'];
         $kelasList = Kelas::where('guru_id', $guru->id)
             ->where('status', 'aktif')
-            ->orderByRaw("FIELD(jenis, 'BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz')")
             ->orderBy('nama')
-            ->get();
+            ->get()
+            ->sortBy(fn ($k) => array_search($k->jenis, $urutanJenis) !== false ? array_search($k->jenis, $urutanJenis) : 99)
+            ->values();
 
         $kelasId = $request->get('kelas_id');
         $kelasTerpilih = null;
@@ -782,56 +786,179 @@ class PenilaianRaporInternalController extends Controller
                 return back()->with('error', 'Kelas tidak ditemukan.');
             }
 
-            $siswaList = Siswa::where('kelas_tartil_id', $kelasId)
-                ->where('status', 'aktif')
-                ->with('kelasReguler')
-                ->orderBy('nama')
-                ->get();
-
-            $indikators = IndikatorPenilaian::byJenis($kelasTerpilih->jenis);
-
-            // Ambil semua nilai: [siswa_id][indikator_id] = nilai
-            $nilaiRows = PenilaianRaporNilai::where('penilaian_id', $penilaian->id)
-                ->whereIn('siswa_id', $siswaList->pluck('id'))
-                ->whereIn('indikator_penilaian_id', $indikators->pluck('id'))
-                ->whereNotNull('nilai')
-                ->get()
-                ->groupBy(['siswa_id', 'indikator_penilaian_id']);
-
-            foreach ($siswaList as $siswa) {
-                // 1. Nilai per indikator
-                $nilaiPerIndikator = [];
-                foreach ($indikators as $ind) {
-                    $n = $nilaiRows[$siswa->id][$ind->id] ?? collect();
-                    $nilaiPerIndikator[$ind->id] = $n->isNotEmpty() ? $n->first()->nilai : null;
-                }
-
-                // 2. R2 Penilaian = rata-rata nilai indikator saja
-                $nilaiFilled = array_filter($nilaiPerIndikator, fn ($v) => $v !== null);
-                $r2Penilaian = count($nilaiFilled) > 0 ? round(array_sum($nilaiFilled) / count($nilaiFilled)) : 0;
-
-                // 3. R2 Harian = sistem poin B=2, C=1, K=0 — via SSOT
-                // (filter semester, hari aktif Senin-Kamis, bukan libur kelas).
-                // Hanya info rekap mengaji; TIDAK masuk nilai rapor.
-                $r2Harian = $penilaian->semester
-                    ? JurnalSiswaService::r2Harian($siswa->id, $penilaian->semester, $kelasTerpilih->id)
-                    : 0;
-
-                // 4. Nilai Rapor (r2_akhir) = murni rata-rata Penilaian Internal
-                $r2Akhir = $r2Penilaian;
-
-                $rekapData[$siswa->id] = [
-                    'nilai_per_indikator' => $nilaiPerIndikator,
-                    'r2_penilaian' => $r2Penilaian,
-                    'r2_harian' => $r2Harian,
-                    'r2_akhir' => $r2Akhir,
-                ];
-            }
+            ['siswaList' => $siswaList, 'indikators' => $indikators, 'rekapData' => $rekapData]
+                = $this->buildRekapNilaiPenilaian($penilaian, $kelasTerpilih);
         }
 
         return view('guru.penilaian-rapor-internal.rekap-nilai', compact(
             'kelasList', 'kelasTerpilih', 'siswaList', 'penilaian', 'indikators', 'rekapData'
         ));
+    }
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: REKAP NILAI PENILAIAN INTERNAL (per siswa × indikator)
+    // ═══════════════════════════════════════════════
+    public function adminRekapNilai(Request $request)
+    {
+        $penilaians = PenilaianRaporInternal::with('semester')
+            ->orderBy('created_at', 'desc')
+            ->get();
+        $kelasList = Kelas::where('status', 'aktif')
+            ->orderBy('nama')
+            ->get()
+            ->sortBy(fn ($k) => array_search($k->jenis, ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz']) !== false
+                ? array_search($k->jenis, ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz'])
+                : 99)
+            ->values();
+
+        $penilaianId = $request->get('penilaian_id', $penilaians->firstWhere('status', 'aktif')?->id ?? $penilaians->first()?->id);
+        $kelasId = $request->get('kelas_id');
+
+        $penilaianTerpilih = $penilaianId ? $penilaians->firstWhere('id', $penilaianId) : null;
+        $kelasTerpilih = $kelasId ? $kelasList->firstWhere('id', $kelasId) : null;
+        $siswaList = collect();
+        $rekapData = [];
+        $indikators = collect();
+
+        if ($penilaianTerpilih && $kelasTerpilih) {
+            ['siswaList' => $siswaList, 'indikators' => $indikators, 'rekapData' => $rekapData]
+                = $this->buildRekapNilaiPenilaian($penilaianTerpilih, $kelasTerpilih);
+        }
+
+        return view('admin.penilaian-rapor-internal.rekap-nilai', compact(
+            'penilaians', 'penilaianTerpilih', 'kelasList', 'kelasTerpilih',
+            'siswaList', 'penilaianId', 'indikators', 'rekapData'
+        ));
+    }
+
+    // ═══════════════════════════════════════════════
+    // ADMIN: EXPORT REKAP NILAI PENILAIAN INTERNAL (Excel)
+    // ═══════════════════════════════════════════════
+    public function adminRekapNilaiExport(Request $request)
+    {
+        $penilaian = PenilaianRaporInternal::with('semester')->find($request->get('penilaian_id'));
+        $kelas = Kelas::find($request->get('kelas_id'));
+
+        if (! $penilaian || ! $kelas) {
+            return back()->with('error', 'Pilih penilaian dan kelas terlebih dahulu untuk export.');
+        }
+
+        ['siswaList' => $siswaList, 'indikators' => $indikators, 'rekapData' => $rekapData]
+            = $this->buildRekapNilaiPenilaian($penilaian, $kelas);
+
+        if ($siswaList->isEmpty()) {
+            return back()->with('error', 'Tidak ada siswa untuk diexport.');
+        }
+
+        $headers = array_merge(
+            ['No', 'NIS', 'Kelas Reguler', 'Nama Siswa'],
+            $indikators->pluck('nama_indikator')->all(),
+            ['R2 Penilaian', 'R2 Harian (info)', 'Nilai Rapor']
+        );
+
+        $rows = [];
+        foreach ($siswaList as $i => $s) {
+            $rd = $rekapData[$s->id];
+            $row = [$i + 1, $s->nis ?? '-', $s->kelasReguler->nama ?? '-', $s->nama];
+            foreach ($indikators as $ind) {
+                $row[] = $rd['nilai_per_indikator'][$ind->id] ?? '-';
+            }
+            $row[] = $rd['r2_penilaian'];
+            $row[] = $rd['r2_harian'];
+            $row[] = $rd['r2_akhir'];
+            $rows[] = $row;
+        }
+
+        // Baris rata-rata per kolom
+        $avgRow = ['', '', '', 'RATA-RATA'];
+        foreach ($indikators as $ind) {
+            $vals = array_values(array_filter(
+                array_map(fn ($s) => $rekapData[$s->id]['nilai_per_indikator'][$ind->id] ?? null, $siswaList->all()),
+                fn ($v) => $v !== null
+            ));
+            $avgRow[] = count($vals) > 0 ? round(array_sum($vals) / count($vals), 1) : '-';
+        }
+        $rekapAvg = fn ($k) => round(collect($rekapData)->avg($k) ?? 0, 1);
+        $avgRow[] = $rekapAvg('r2_penilaian');
+        $avgRow[] = $rekapAvg('r2_harian');
+        $avgRow[] = $rekapAvg('r2_akhir');
+        $rows[] = $avgRow;
+
+        $export = new SimpleTableExport(
+            'REKAP NILAI PENILAIAN INTERNAL',
+            [
+                $penilaian->nama.' — Semester '.$penilaian->semester->nama,
+                'Kelas: '.$kelas->nama.' ('.$kelas->jenis.') | Nilai Rapor = rata-rata Penilaian Internal',
+            ],
+            $headers,
+            $rows,
+            [5, 10, 12, 26, ...array_fill(0, $indikators->count(), 10), 12, 13, 11]
+        );
+
+        $filename = 'rekap_nilai_internal_'.str_replace(' ', '_', strtolower($kelas->nama)).'.xlsx';
+
+        return SimpleTableExport::downloadXlsx($export->export(), $filename);
+    }
+
+    /**
+     * Bangun rekap nilai penilaian internal satu kelas: grid siswa × indikator,
+     * R2 Penilaian (rata-rata indikator = nilai rapor), dan R2 Harian
+     * (info mengaji via JurnalSiswaService — tidak masuk nilai rapor).
+     *
+     * @return array{siswaList: Collection, indikators: Collection, rekapData: array}
+     */
+    private function buildRekapNilaiPenilaian(PenilaianRaporInternal $penilaian, Kelas $kelasTerpilih): array
+    {
+        $siswaList = Siswa::where('kelas_tartil_id', $kelasTerpilih->id)
+            ->where('status', 'aktif')
+            ->with('kelasReguler')
+            ->orderBy('nama')
+            ->get();
+
+        $indikators = IndikatorPenilaian::byJenis($kelasTerpilih->jenis);
+
+        // Ambil semua nilai: [siswa_id][indikator_id] = nilai
+        $nilaiRows = PenilaianRaporNilai::where('penilaian_id', $penilaian->id)
+            ->whereIn('siswa_id', $siswaList->pluck('id'))
+            ->whereIn('indikator_penilaian_id', $indikators->pluck('id'))
+            ->whereNotNull('nilai')
+            ->get()
+            ->groupBy(['siswa_id', 'indikator_penilaian_id']);
+
+        $rekapData = [];
+        foreach ($siswaList as $siswa) {
+            // 1. Nilai per indikator
+            $nilaiPerIndikator = [];
+            foreach ($indikators as $ind) {
+                $n = $nilaiRows[$siswa->id][$ind->id] ?? collect();
+                $nilaiPerIndikator[$ind->id] = $n->isNotEmpty() ? $n->first()->nilai : null;
+            }
+
+            // 2. R2 Penilaian = rata-rata nilai indikator saja
+            $nilaiFilled = array_filter($nilaiPerIndikator, fn ($v) => $v !== null);
+            $r2Penilaian = count($nilaiFilled) > 0 ? round(array_sum($nilaiFilled) / count($nilaiFilled)) : 0;
+
+            // 3. R2 Harian = sistem poin B=2, C=1, K=0 — via SSOT
+            // (filter semester, hari aktif Senin-Kamis, bukan libur kelas).
+            // Hanya info rekap mengaji; TIDAK masuk nilai rapor.
+            $r2Harian = $penilaian->semester
+                ? JurnalSiswaService::r2Harian($siswa->id, $penilaian->semester, $kelasTerpilih->id)
+                : 0;
+
+            // 4. Nilai Rapor (r2_akhir) = murni rata-rata Penilaian Internal
+            $rekapData[$siswa->id] = [
+                'nilai_per_indikator' => $nilaiPerIndikator,
+                'r2_penilaian' => $r2Penilaian,
+                'r2_harian' => $r2Harian,
+                'r2_akhir' => $r2Penilaian,
+            ];
+        }
+
+        return [
+            'siswaList' => $siswaList,
+            'indikators' => $indikators,
+            'rekapData' => $rekapData,
+        ];
     }
 
     // ═══════════════════════════════════════════════

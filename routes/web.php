@@ -262,6 +262,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/penilaian-rapor-internal', [PenilaianRaporInternalController::class, 'adminStore'])->name('penilaian-rapor-internal.store');
     Route::delete('/penilaian-rapor-internal/{penilaian}', [PenilaianRaporInternalController::class, 'adminDestroy'])->name('penilaian-rapor-internal.destroy');
     Route::get('/penilaian-rapor-internal-rekap', [PenilaianRaporInternalController::class, 'adminRekapProgress'])->name('penilaian-rapor-internal.rekap');
+    Route::get('/penilaian-rapor-internal-rekap-nilai', [PenilaianRaporInternalController::class, 'adminRekapNilai'])->name('penilaian-rapor-internal.rekap-nilai');
+    Route::get('/penilaian-rapor-internal-rekap-nilai/export', [PenilaianRaporInternalController::class, 'adminRekapNilaiExport'])->name('penilaian-rapor-internal.rekap-nilai.export');
     // Import nilai rapor via Excel (template prefill siswa per kelas tartil)
     Route::get('/penilaian-rapor-internal-import', [PenilaianRaporInternalController::class, 'adminImportNilai'])->name('penilaian-rapor-internal.import');
     Route::get('/penilaian-rapor-internal/{penilaian}/kelas/{kelas}/import-nilai/template', [PenilaianRaporInternalController::class, 'adminTemplateImportNilai'])->name('penilaian-rapor-internal.import.template');

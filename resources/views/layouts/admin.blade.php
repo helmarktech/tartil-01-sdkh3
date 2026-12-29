@@ -320,7 +320,8 @@
                         </button>
                         <div class="nav-submenu {{ $penilaianRaporOpen ? 'open' : '' }}">
                             <a href="{{ route('admin.penilaian-rapor-internal.index') }}" class="nav-subitem {{ $p == 'admin/penilaian-rapor-internal' ? 'active' : '' }}">Ujian Internal</a>
-                            <a href="{{ route('admin.penilaian-rapor-internal.rekap') }}" class="nav-subitem {{ str_contains($p, 'penilaian-rapor-internal-rekap') ? 'active' : '' }}">Progress Rapor
+                            <a href="{{ route('admin.penilaian-rapor-internal.rekap-nilai') }}" class="nav-subitem {{ str_contains($p, 'admin/penilaian-rapor-internal-rekap-nilai') ? 'active' : '' }}">Rekap Nilai</a>
+                            <a href="{{ route('admin.penilaian-rapor-internal.rekap') }}" class="nav-subitem {{ str_contains($p, 'penilaian-rapor-internal-rekap') && !str_contains($p, 'rekap-nilai') ? 'active' : '' }}">Progress Rapor
                                 @php $badgeR = \App\Services\PrecalculateReminderService::getMenuBadge('admin.penilaian-rapor-internal.rekap'); @endphp
                                 @if($badgeR)<span class="badge {{ $badgeR['class'] }} ms-1" style="font-size:0.75rem; padding: 0.2em 0.4em;" title="{{ $badgeR['title'] }}">{{ $badgeR['text'] }}</span>@endif
                             </a>
