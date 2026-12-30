@@ -86,16 +86,33 @@ class PerpindahanGuruTest extends TestCase
         $this->assertSame($this->guruTartil1->id, $this->kelasTartil->fresh()->guru_id);
     }
 
-    public function test_halaman_perpindahan_guru_menampilkan_label_lama(): void
+    public function test_halaman_pindah_guru_tartil_dan_reguler_terpisah(): void
     {
         $this->kelasTartil->update(['guru_lama_id' => $this->guruTartil1->id]);
         $this->kelasReguler->update(['guru_lama_id' => $this->guruReguler1->id]);
 
+        // Menu kelas tartil: hanya kelas tartil + label lamanya
+        $this->actingAs($this->admin)
+            ->get(route('admin.perpindahan-guru-tartil.index'))
+            ->assertOk()
+            ->assertSee('Pindah Guru Tartil')
+            ->assertSee('Lama: Guru Satu')
+            ->assertSee('guru_tartil['.$this->kelasTartil->id.']', false)
+            ->assertDontSee('guru_reguler['.$this->kelasReguler->id.']', false);
+
+        // Menu kelas reguler: hanya kelas reguler + label lamanya
+        $this->actingAs($this->admin)
+            ->get(route('admin.perpindahan-guru-reguler.index'))
+            ->assertOk()
+            ->assertSee('Pindah Guru Reguler')
+            ->assertSee('Lama: Ustadzah Satu')
+            ->assertSee('guru_reguler['.$this->kelasReguler->id.']', false)
+            ->assertDontSee('guru_tartil['.$this->kelasTartil->id.']', false);
+
+        // Rute lama dialihkan ke menu tartil
         $this->actingAs($this->admin)
             ->get(route('admin.perpindahan-guru.index'))
-            ->assertOk()
-            ->assertSee('Lama: Guru Satu')
-            ->assertSee('Lama: Ustadzah Satu');
+            ->assertRedirect(route('admin.perpindahan-guru-tartil.index'));
     }
 
     public function test_update_penempatan_guru_tartil_dan_reguler(): void
@@ -108,7 +125,7 @@ class PerpindahanGuruTest extends TestCase
                 'guru_tartil' => [$this->kelasTartil->id => $this->guruTartil2->id],
                 'guru_reguler' => [$this->kelasReguler->id => $this->guruReguler2->id],
             ])
-            ->assertRedirect(route('admin.perpindahan-guru.index'))
+            ->assertRedirect()
             ->assertSessionHas('success');
 
         // Guru baru berubah; guru lama tetap sebagai penanda

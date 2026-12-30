@@ -455,11 +455,11 @@ class AdminController extends Controller
 
     // ============ PERPINDAHAN GURU (penempatan guru per kelas) ============
     /**
-     * Halaman penempatan guru: tiap kelas tartil & reguler menampilkan
-     * "guru lama" (pengampu semester sebelumnya, otomatis ditandai saat
-     * aktivasi semester) di samping pilihan guru baru.
+     * Halaman penempatan guru per kelas tartil/reguler: tiap kelas
+     * menampilkan "guru lama" (pengampu semester sebelumnya, otomatis
+     * ditandai saat aktivasi semester) di samping pilihan guru baru.
      */
-    public function perpindahanGuruIndex()
+    public function perpindahanGuruTartilIndex()
     {
         $urutanJenis = ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz'];
 
@@ -471,18 +471,22 @@ class AdminController extends Controller
             ->sortBy(fn ($k) => array_search($k->jenis, $urutanJenis) !== false ? array_search($k->jenis, $urutanJenis) : 99)
             ->values();
 
+        $guruTartilList = Guru::where('is_aktif', true)->orderBy('nama')->get();
+
+        return view('admin.perpindahan-guru.tartil', compact('kelasTartil', 'guruTartilList'));
+    }
+
+    public function perpindahanGuruRegulerIndex()
+    {
         $kelasReguler = KelasReguler::where('is_aktif', true)
             ->with(['guruPengampu', 'guruLama'])
             ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
             ->orderBy('jenjang')->orderBy('tingkat')
             ->get();
 
-        $guruTartilList = Guru::where('is_aktif', true)->orderBy('nama')->get();
         $guruRegulerList = GuruReguler::where('is_aktif', true)->orderBy('nama')->get();
 
-        return view('admin.perpindahan-guru.index', compact(
-            'kelasTartil', 'kelasReguler', 'guruTartilList', 'guruRegulerList'
-        ));
+        return view('admin.perpindahan-guru.reguler', compact('kelasReguler', 'guruRegulerList'));
     }
 
     public function perpindahanGuruUpdate(Request $request)
@@ -516,8 +520,7 @@ class AdminController extends Controller
             }
         }
 
-        return redirect()->route('admin.perpindahan-guru.index')
-            ->with('success', "Penempatan guru diperbarui: {$berubahTartil} kelas tartil, {$berubahReguler} kelas reguler berubah.");
+        return back()->with('success', "Penempatan guru diperbarui: {$berubahTartil} kelas tartil, {$berubahReguler} kelas reguler berubah.");
     }
 
     // ============ MUNAQOSYAH: APPROVAL PENDAFTARAN ============

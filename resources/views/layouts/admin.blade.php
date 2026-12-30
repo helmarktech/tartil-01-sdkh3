@@ -145,7 +145,8 @@
                 $p = request()->path();
 
                 // ====== KELAS REGULER GROUP ======
-                $kelasRegulerOpen = str_contains($p, 'admin/kelas-reguler');
+                $kelasRegulerOpen = str_contains($p, 'admin/kelas-reguler')
+                    || str_contains($p, 'admin/perpindahan-guru-reguler');
 
                 // ====== KELAS TARTIL GROUP ======
                 // Halaman kelas tartil: /admin/kelas (CRUD kelas tartil)
@@ -158,7 +159,8 @@
                     || $isPindahTartil
                     || $isRekapKelasTartil
                     || $isPengaturanKelas
-                    || str_contains($p, 'admin/perpindahan-guru');
+                    || str_contains($p, 'admin/perpindahan-guru-tartil')
+                    || $p == 'admin/perpindahan-guru';
 
                 // ====== DATA GURU GROUP ======
                 $dataGuruOpen = str_contains($p, 'admin/guru-reguler')
@@ -233,6 +235,7 @@
                             <a href="{{ route('admin.kelas-reguler.daftar') }}" class="nav-subitem {{ str_contains($p, 'admin/kelas-reguler/daftar') ? 'active' : '' }}">Daftar Kelas Reguler</a>
                             <a href="{{ route('admin.kelas-reguler.keterangan') }}" class="nav-subitem {{ str_contains($p, 'admin/kelas-reguler/keterangan') ? 'active' : '' }}">Keterangan Kelas</a>
                             <a href="{{ route('admin.kelas-reguler.pindah-index') }}" class="nav-subitem {{ str_contains($p, 'admin/kelas-reguler/pindah') ? 'active' : '' }}">Pindah Kelas</a>
+                            <a href="{{ route('admin.perpindahan-guru-reguler.index') }}" class="nav-subitem {{ str_contains($p, 'admin/perpindahan-guru-reguler') ? 'active' : '' }}">Pindah Guru Reguler</a>
                         </div>
                     </div>
 
@@ -246,7 +249,7 @@
                             <a href="{{ route('admin.kelas.index') }}" class="nav-subitem {{ $isKelasTartil ? 'active' : '' }}">Kelas Tartil</a>
                             <a href="{{ route('admin.pengaturan-kelas.index') }}" class="nav-subitem {{ $isPengaturanKelas ? 'active' : '' }}">Pengaturan Indikator</a>
                             <a href="{{ route('admin.perpindahan-tartil.admin') }}" class="nav-subitem {{ $isPindahTartil ? 'active' : '' }}">Pindah Tartil</a>
-                            <a href="{{ route('admin.perpindahan-guru.index') }}" class="nav-subitem {{ str_contains($p, 'admin/perpindahan-guru') ? 'active' : '' }}">Perpindahan Guru</a>
+                            <a href="{{ route('admin.perpindahan-guru-tartil.index') }}" class="nav-subitem {{ str_contains($p, 'admin/perpindahan-guru-tartil') || $p == 'admin/perpindahan-guru' ? 'active' : '' }}">Pindah Guru Tartil</a>
                             <a href="{{ route('admin.rekap-kelas-tartil') }}" class="nav-subitem {{ $isRekapKelasTartil ? 'active' : '' }}">Rekap Kelas Tartil</a>
                         </div>
                     </div>

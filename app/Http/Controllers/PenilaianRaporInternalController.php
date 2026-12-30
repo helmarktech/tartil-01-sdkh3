@@ -29,6 +29,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PenilaianRaporInternalController extends Controller
 {
+    /** KKM kenaikan jenjang: siswa lulus bila nilai rapor (r2_penilaian) >= 80. */
+    public const KKM = 80;
+
     // ═══════════════════════════════════════════════
     // ADMIN: INDEX
     // ═══════════════════════════════════════════════
@@ -853,9 +856,10 @@ class PenilaianRaporInternalController extends Controller
         $headers = array_merge(
             ['No', 'NIS', 'Kelas Reguler', 'Nama Siswa'],
             $indikators->pluck('nama_indikator')->all(),
-            ['R2 Penilaian', 'R2 Harian (info)', 'Nilai Rapor']
+            ['R2 Penilaian', 'R2 Harian (info)', 'Nilai Rapor', 'Keterangan (KKM '.self::KKM.')', 'Guru']
         );
 
+        $namaGuru = $kelas->guru->nama ?? '-';
         $rows = [];
         foreach ($siswaList as $i => $s) {
             $rd = $rekapData[$s->id];
@@ -866,6 +870,8 @@ class PenilaianRaporInternalController extends Controller
             $row[] = $rd['r2_penilaian'];
             $row[] = $rd['r2_harian'];
             $row[] = $rd['r2_akhir'];
+            $row[] = $rd['lulus'] ? 'LULUS' : 'TIDAK LULUS';
+            $row[] = $namaGuru;
             $rows[] = $row;
         }
 
@@ -882,17 +888,19 @@ class PenilaianRaporInternalController extends Controller
         $avgRow[] = $rekapAvg('r2_penilaian');
         $avgRow[] = $rekapAvg('r2_harian');
         $avgRow[] = $rekapAvg('r2_akhir');
+        $avgRow[] = collect($rekapData)->where('lulus', true)->count().' LULUS / '.collect($rekapData)->where('lulus', false)->count().' TIDAK';
+        $avgRow[] = $namaGuru;
         $rows[] = $avgRow;
 
         $export = new SimpleTableExport(
             'REKAP NILAI PENILAIAN INTERNAL',
             [
                 $penilaian->nama.' — Semester '.$penilaian->semester->nama,
-                'Kelas: '.$kelas->nama.' ('.$kelas->jenis.') · Guru: '.($kelas->guru->nama ?? '-').' | Nilai Rapor = rata-rata Penilaian Internal',
+                'Kelas: '.$kelas->nama.' ('.$kelas->jenis.') · Guru: '.$namaGuru.' | Nilai Rapor = rata-rata Penilaian Internal | KKM '.self::KKM,
             ],
             $headers,
             $rows,
-            [5, 10, 12, 26, ...array_fill(0, $indikators->count(), 10), 12, 13, 11]
+            [5, 10, 12, 26, ...array_fill(0, $indikators->count(), 10), 12, 13, 11, 20, 22]
         );
 
         $filename = 'rekap_nilai_internal_'.str_replace(' ', '_', strtolower($kelas->nama)).'.xlsx';
@@ -945,12 +953,14 @@ class PenilaianRaporInternalController extends Controller
                 ? JurnalSiswaService::r2Harian($siswa->id, $penilaian->semester, $kelasTerpilih->id)
                 : 0;
 
-            // 4. Nilai Rapor (r2_akhir) = murni rata-rata Penilaian Internal
+            // 4. Nilai Rapor (r2_akhir) = murni rata-rata Penilaian Internal.
+            // KKM kenaikan jenjang = 80: lulus bila nilai rapor >= 80.
             $rekapData[$siswa->id] = [
                 'nilai_per_indikator' => $nilaiPerIndikator,
                 'r2_penilaian' => $r2Penilaian,
                 'r2_harian' => $r2Harian,
                 'r2_akhir' => $r2Penilaian,
+                'lulus' => $r2Penilaian >= self::KKM,
             ];
         }
 

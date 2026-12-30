@@ -120,10 +120,14 @@ class RekapPenilaianInternalTest extends TestCase
             ->assertSee('Tajwid')
             ->assertSee('Kelancaran')
             ->assertSee('RATA-RATA')
+            ->assertSee('LULUS')
+            ->assertSee('TIDAK LULUS')
             ->assertViewHas('rekapData', function ($rekapData) {
                 return $rekapData[$this->siswaA->id]['r2_penilaian'] == 85
                     && $rekapData[$this->siswaA->id]['r2_akhir'] == 85
-                    && $rekapData[$this->siswaB->id]['r2_penilaian'] == 60;
+                    && $rekapData[$this->siswaA->id]['lulus'] === true
+                    && $rekapData[$this->siswaB->id]['r2_penilaian'] == 60
+                    && $rekapData[$this->siswaB->id]['lulus'] === false;
             });
     }
 
@@ -155,11 +159,15 @@ class RekapPenilaianInternalTest extends TestCase
         $this->assertContains('Tajwid', $nilaiCells);
         $this->assertContains('Kelancaran', $nilaiCells);
         $this->assertContains('Siswa A', $nilaiCells);
-        // Guru pengampu kelas ikut tercantum di sub-judul
+        // Guru pengampu kelas ikut tercantum di sub-judul & kolom Guru
         $this->assertStringContainsString('Ust. Test', implode(' | ', $nilaiCells));
         $this->assertContains('RATA-RATA', $nilaiCells);
         // R2 Siswa A = 85 tampil di sheet
         $this->assertContains('85', array_map('strval', $nilaiCells));
+        // Keterangan LULUS/TIDAK LULUS + header KKM tercantum
+        $this->assertContains('LULUS', $nilaiCells);
+        $this->assertContains('TIDAK LULUS', $nilaiCells);
+        $this->assertContains('Keterangan (KKM 80)', $nilaiCells);
     }
 
     public function test_guru_rekap_nilai_tetap_berfungsi_setelah_refactor(): void

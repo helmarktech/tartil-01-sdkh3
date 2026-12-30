@@ -43,10 +43,18 @@
         </form>
 
         @if($penilaianTerpilih && $kelasTerpilih)
+        @php
+            $jumlahLulus = collect($rekapData)->where('lulus', true)->count();
+            $jumlahTidakLulus = collect($rekapData)->where('lulus', false)->count();
+        @endphp
         <div style="margin-top: 12px; padding: 10px 14px; background: #E9F0E9; border-radius: 8px; font-size: 13px; color: #5A7D5A;">
             <strong>{{ $penilaianTerpilih->nama }}</strong> — Semester {{ $penilaianTerpilih->semester->nama ?? '-' }}
-            <span style="margin-left: 12px;">Kelas: <strong>{{ $kelasTerpilih->nama }} ({{ $kelasTerpilih->jenis }})</strong> · {{ $siswaList->count() }} siswa</span>
-            <span style="margin-left: 12px;">Rumus: <strong>Nilai Rapor = rata-rata Penilaian Internal</strong></span>
+            <span style="margin-left: 12px;">Kelas: <strong>{{ $kelasTerpilih->nama }} ({{ $kelasTerpilih->jenis }})</strong> · Guru: <strong>{{ $kelasTerpilih->guru->nama ?? '-' }}</strong> · {{ $siswaList->count() }} siswa</span>
+            <span style="margin-left: 12px;">Rumus: <strong>Nilai Rapor = rata-rata Penilaian Internal</strong> · KKM {{ \App\Http\Controllers\PenilaianRaporInternalController::KKM }}</span>
+        </div>
+        <div style="margin-top: 8px; display: flex; gap: 12px; font-size: 12px;">
+            <span style="font-weight: 700; color: #5A7D5A;">Lulus: {{ $jumlahLulus }} siswa</span>
+            <span style="font-weight: 700; color: #A85A52;">Tidak Lulus: {{ $jumlahTidakLulus }} siswa</span>
         </div>
         @endif
     </div>
@@ -74,6 +82,7 @@
                     <th style="text-align: center; min-width: 55px;">R2<br>Penilaian</th>
                     <th style="text-align: center; min-width: 55px;">R2<br>Harian<br><span style="font-size: 9px; font-weight: 400;">(info)</span></th>
                     <th style="text-align: center; min-width: 55px; background: #E9F0E9;">Nilai<br>Rapor</th>
+                    <th style="text-align: center; min-width: 90px;">Keterangan<br><span style="font-size: 9px; font-weight: 400;">(KKM {{ \App\Http\Controllers\PenilaianRaporInternalController::KKM }})</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -116,6 +125,15 @@
                             -
                         @endif
                     </td>
+                    <td style="text-align: center;">
+                        @if($rd)
+                            <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: {{ $rd['lulus'] ? '#E9F0E9' : '#ffebee' }}; color: {{ $rd['lulus'] ? '#5A7D5A' : '#A85A52' }};">
+                                {{ $rd['lulus'] ? 'LULUS' : 'TIDAK LULUS' }}
+                            </span>
+                        @else
+                            -
+                        @endif
+                    </td>
                 </tr>
                 @endforeach
                 {{-- Baris rata-rata per indikator --}}
@@ -133,6 +151,9 @@
                     <td style="text-align: center;">{{ round(collect($rekapData)->avg('r2_penilaian') ?? 0, 1) }}</td>
                     <td style="text-align: center;">{{ round(collect($rekapData)->avg('r2_harian') ?? 0, 1) }}</td>
                     <td style="text-align: center; background: #E9F0E9;">{{ round(collect($rekapData)->avg('r2_akhir') ?? 0, 1) }}</td>
+                    <td style="text-align: center; font-size: 11px;">
+                        {{ collect($rekapData)->where('lulus', true)->count() }} LULUS / {{ collect($rekapData)->where('lulus', false)->count() }} TIDAK
+                    </td>
                 </tr>
                 @endif
             </tbody>

@@ -118,7 +118,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::get('/kelas-tartil', fn () => redirect()->route('admin.kelas.index'))->name('kelastartil.index');
 
     // Perpindahan Guru (penempatan guru per kelas tartil & reguler)
-    Route::get('/perpindahan-guru', [AdminController::class, 'perpindahanGuruIndex'])->name('perpindahan-guru.index');
+    Route::get('/perpindahan-guru', fn () => redirect()->route('admin.perpindahan-guru-tartil.index'))->name('perpindahan-guru.index');
+    Route::get('/perpindahan-guru-tartil', [AdminController::class, 'perpindahanGuruTartilIndex'])->name('perpindahan-guru-tartil.index');
+    Route::get('/perpindahan-guru-reguler', [AdminController::class, 'perpindahanGuruRegulerIndex'])->name('perpindahan-guru-reguler.index');
     Route::post('/perpindahan-guru', [AdminController::class, 'perpindahanGuruUpdate'])->name('perpindahan-guru.update');
 
     // Kelas Reguler (static routes first to avoid parameter conflict)
