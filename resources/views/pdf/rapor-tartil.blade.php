@@ -13,8 +13,8 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 .kop-table td { vertical-align: middle; padding: 0; }
 /* Hanya batas maksimum — dompdf mengabaikan object-fit; width+height
    sekaligus membuat logo gepeng. Rasio asli gambar tetap terjaga. */
-.kop-logo { max-width: 120px; max-height: 120px; width: auto; height: auto; }
-.kop-logo-box { width: 120px; height: 120px; border: 1px solid #ccc; text-align: center; line-height: 120px; font-size: 10px; color: #999; }
+.kop-logo { max-width: 110px; max-height: 110px; width: auto; height: auto; }
+.kop-logo-box { width: 110px; height: 110px; border: 1px solid #ccc; text-align: center; line-height: 110px; font-size: 10px; color: #999; }
 .kop-title { font-size: 16px; font-weight: 700; color: #2c3e50; text-transform: uppercase; text-align: center; }
 .kop-subtitle { font-size: 12px; color: #555; text-align: center; }
 .kop-school { font-size: 13px; font-weight: 700; color: #2c3e50; text-align: center; margin-top: 2px; }
