@@ -318,7 +318,7 @@ Proyek ini memiliki dokumen arsitektur tersendiri:
 | `jurnal_kelas` | Info umum jurnal per kelas per tanggal (surat, ayat, halaman, materi, topik, rencana) |
 | `absensis` | Absensi (otomatis dari jurnal) |
 | `rekap_jurnal_bulanans` | Rekap jurnal per bulan |
-| `rekap_r2_akhirs` | Cache/snapshot nilai rapor per siswa/semester (`r2_akhir` = murni penilaian internal; `r2_harian` hanya info mengaji) |
+| `rekap_r2_akhirs` | Cache/snapshot nilai rapor per siswa/semester (`r2_akhir` = murni penilaian internal; `r2_harian` hanya info mengaji; `is_lulus` = kelulusan vs KKM semester, null = belum dinilai) |
 | `penilaian_rapor_internals` / `penilaian_rapor_nilais` | Penilaian rapor internal |
 | `ujian_munaqosyahs` / `munaqosyah_pendaftarans` | Ujian munaqosyah |
 | `perpindahan_kelas` | Riwayat perpindahan kelas tartil |
@@ -381,7 +381,12 @@ Saat semester ditutup, sistem dapat membuat snapshot di tabel berikut (data asli
 | `rekap_jurnal_semesters` | `jurnal_harians` |
 | `rekap_munaqosyah_semesters` | `ujian_munaqosyahs` + `munaqosyah_pendaftarans` |
 | `rekap_tahfidz_semesters` | `hafalan_tahfidzs` |
-| `rekap_riwayat_semesters` | `perpindahan_kelas`, `kenaikan_kelas_regulers` |
+| `rekap_riwayat_semesters` | `perpindahan_kelas` (tartil, tanggal aksi approve), `riwayat_mutasis` (pindah reguler mid-year), `kenaikan_kelas_regulers` (per `semester_id`) |
+| `rekap_r2_akhirs.is_lulus` | Kelulusan per siswa vs KKM semester (null = belum dinilai) |
+| `semesters.kkm` | KKM yang berlaku, dikunci saat tutup semester |
+| `kop_surat_rapors` (per `semester_id`) | Kop surat + nama/NIP kepsek + file TTD/stempel di-arsip per semester (`KopSuratRapor::snapshotSemester`) |
+
+Semua langkah snapshot di `TutupSemesterService` mencatat kegagalan (jumlah + pesan error pertama) ke `semester_audit_logs` — tidak boleh ada silent skip. Re-lock/backfill semester lama: `php artisan semester:retroactive-lock {semester_id} | --all` (idempoten; mengisi kkm, is_lulus, riwayat, kop surat yang kurang).
 
 ---
 
@@ -411,7 +416,7 @@ Saat semester ditutup, sistem dapat membuat snapshot di tabel berikut (data asli
 
 - **Nilai rapor (`r2_akhir`) MURNI dari Penilaian Rapor Internal** (`r2_penilaian` = rata-rata nilai indikator). Nilai B/C/K jurnal harian **tidak lagi masuk** penilaian rapor (per keputusan klien).
 - **Predikat rapor** (seragam di semua template PDF + `RaporController`): helper `PenilaianRaporNilai::predikat()` dan `predikatBadge()` — skala 0–100 dari formula 0–10: ≤77 BELUM TERCAPAI, ≤82 CUKUP BAIK, ≤87 BAIK, ≤92 SANGAT BAIK, >92 ISTIMEWA.
-- **KKM kenaikan jenjang = 80**: kotak keputusan rapor — `r2_akhir` ≥ 80 "berhak melanjutkan ke jenjang berikutnya", < 80 "tetap di jenjang yang sama untuk pemantapan".
+- **KKM kenaikan jenjang = 80** (`PenilaianRaporInternalController::KKM`): kotak keputusan rapor — `r2_akhir` ≥ 80 "berhak melanjutkan ke jenjang berikutnya", < 80 "tetap di jenjang yang sama untuk pemantapan". Saat semester ditutup, KKM dikunci ke `semesters.kkm` dan kelulusan per siswa ke `rekap_r2_akhirs.is_lulus`; pembacaan kelulusan WAJIB lewat `App\Services\RekapKelulusanService` (semester ditutup → snapshot terkunci; semester aktif/belum ada snapshot → live).
 - `r2_harian` tetap dihitung dan disimpan di `rekap_r2_akhirs`, tetapi hanya sebagai **info rekap mengaji harian** di tampilan — bukan komponen nilai rapor.
 - Dihitung via command `r2:precalculate` dan disimpan di `rekap_r2_akhirs`.
 - Snapshot semester ditutup yang masih memakai rumus lama (50:50) dapat dihitung ulang retroaktif via `php artisan r2:recalc-rapor-murni` (set `r2_akhir = r2_penilaian`).

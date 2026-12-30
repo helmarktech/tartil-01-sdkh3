@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\PenilaianRaporInternalController;
 use App\Models\Kelas;
 use App\Models\KopSuratRapor;
 use App\Models\PenilaianRaporInternal;
@@ -23,6 +24,9 @@ use App\Models\TahunAjaran;
  *
  * Dirancang dijalankan di background job (ProsesTutupSemesterJob) agar proses
  * yang berat untuk ratusan siswa tidak kena batas waktu HTTP (gateway timeout).
+ *
+ * Setiap kegagalan per siswa DICATAT (jumlah + pesan error pertama) ke
+ * SemesterAuditLog — tidak boleh ada kegagalan yang hilang diam-diam.
  */
 class TutupSemesterService
 {
@@ -48,6 +52,15 @@ class TutupSemesterService
             $logDetails[] = 'Kop surat gagal di-arsip';
         }
 
+        // ═══ STEP 1b: KUNCI KKM SEMESTER ═══
+        // Agar perubahan KKM di masa depan tidak mengubah kelulusan historis.
+        if ($semester->kkm === null) {
+            $semester->kkm = PenilaianRaporInternalController::KKM;
+            $semester->save();
+        }
+        SemesterAuditLog::log($semester, 'kkm', 'snapshot', 1, ['kkm' => $semester->kkm], $userId);
+        $logDetails[] = "KKM dikunci ({$semester->kkm})";
+
         // ═══ STEP 2: AMBIL SEMUA SISWA YANG PERNAH ADA DI SEMESTER INI ═══
         // Menggunakan semester_siswa (historical), BUKAN siswas (current state),
         // agar siswa yang pindah/mutasi/lulus di tengah semester tetap ter-lock.
@@ -69,119 +82,77 @@ class TutupSemesterService
                 ->get();
         }
 
-        // ═══ STEP 3: SNAPSHOT REKAP R2 AKHIR — lock nilai rapor ═══
-        $rekapCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-            $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-            if (! $kelasId) {
-                continue;
-            }
-            $kelas = Kelas::find($kelasId);
-            if (! $kelas) {
-                continue;
-            }
-
-            try {
+        // ═══ STEP 3: SNAPSHOT REKAP R2 AKHIR — lock nilai rapor + kelulusan ═══
+        [$rekapCount, $r2Gagal, $r2Error] = $this->snapshotPerSiswa(
+            $semesterSiswaRecords,
+            function ($siswa, $ss) use ($semester) {
+                $kelas = $this->kelasSiswa($ss, $siswa);
+                if (! $kelas) {
+                    return false;
+                }
                 RekapR2Akhir::calculateAndSave($siswa, $semester, $kelas);
-                $rekapCount++;
-            } catch (\Throwable $e) {
-                // Skip siswa yang gagal
+
+                return true;
             }
-        }
-        SemesterAuditLog::log($semester, 'r2', 'snapshot', $rekapCount, [], $userId);
-        $logDetails[] = "R2 {$rekapCount} siswa di-lock";
+        );
+        SemesterAuditLog::log($semester, 'r2', 'snapshot', $rekapCount, $this->detailGagal($r2Gagal, $r2Error), $userId);
+        $logDetails[] = "R2 {$rekapCount} siswa di-lock".$this->teksGagal($r2Gagal, $r2Error);
 
         // ═══ STEP 4: SNAPSHOT JURNAL HARIAN — lock track record mengaji ═══
-        $jurnalCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-            $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-            if (! $kelasId) {
-                continue;
-            }
-            $kelas = Kelas::find($kelasId);
-            if (! $kelas) {
-                continue;
-            }
-
-            try {
+        [$jurnalCount, $jurnalGagal, $jurnalError] = $this->snapshotPerSiswa(
+            $semesterSiswaRecords,
+            function ($siswa, $ss) use ($semester) {
+                $kelas = $this->kelasSiswa($ss, $siswa);
+                if (! $kelas) {
+                    return false;
+                }
                 RekapJurnalSemester::snapshot($siswa, $semester, $kelas);
-                $jurnalCount++;
-            } catch (\Throwable $e) {
-                // Skip
+
+                return true;
             }
-        }
-        SemesterAuditLog::log($semester, 'jurnal', 'snapshot', $jurnalCount, [], $userId);
-        $logDetails[] = "Jurnal {$jurnalCount} siswa di-lock";
+        );
+        SemesterAuditLog::log($semester, 'jurnal', 'snapshot', $jurnalCount, $this->detailGagal($jurnalGagal, $jurnalError), $userId);
+        $logDetails[] = "Jurnal {$jurnalCount} siswa di-lock".$this->teksGagal($jurnalGagal, $jurnalError);
 
         // ═══ STEP 5: SNAPSHOT MUNAQOSYAH — lock ujian & nilai ═══
-        $munaqosyahCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-
-            try {
+        [$munaqosyahCount, $mqGagal, $mqError] = $this->snapshotPerSiswa(
+            $semesterSiswaRecords,
+            function ($siswa) use ($semester) {
                 RekapMunaqosyahSemester::snapshot($siswa, $semester);
-                $munaqosyahCount++;
-            } catch (\Throwable $e) {
-                // Skip
+
+                return true;
             }
-        }
-        SemesterAuditLog::log($semester, 'munaqosyah', 'snapshot', $munaqosyahCount, [], $userId);
-        $logDetails[] = "Munaqosyah {$munaqosyahCount} siswa di-lock";
+        );
+        SemesterAuditLog::log($semester, 'munaqosyah', 'snapshot', $munaqosyahCount, $this->detailGagal($mqGagal, $mqError), $userId);
+        $logDetails[] = "Munaqosyah {$munaqosyahCount} siswa di-lock".$this->teksGagal($mqGagal, $mqError);
 
         // ═══ STEP 6: SNAPSHOT RIWAYAT KELAS — lock perpindahan & kenaikan ═══
-        $riwayatCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-
-            try {
+        [$riwayatCount, $rwGagal, $rwError] = $this->snapshotPerSiswa(
+            $semesterSiswaRecords,
+            function ($siswa) use ($semester) {
                 RekapRiwayatSemester::snapshot($siswa, $semester);
-                $riwayatCount++;
-            } catch (\Throwable $e) {
-                // Skip
+
+                return true;
             }
-        }
-        SemesterAuditLog::log($semester, 'riwayat', 'snapshot', $riwayatCount, [], $userId);
-        $logDetails[] = "Riwayat {$riwayatCount} siswa di-lock";
+        );
+        SemesterAuditLog::log($semester, 'riwayat', 'snapshot', $riwayatCount, $this->detailGagal($rwGagal, $rwError), $userId);
+        $logDetails[] = "Riwayat {$riwayatCount} siswa di-lock".$this->teksGagal($rwGagal, $rwError);
 
         // ═══ STEP 7: SNAPSHOT HAFALAN — lock hafalan siswa kelas tartil ═══
-        $tahfidzCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-            $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-            if (! $kelasId) {
-                continue;
-            }
-            $kelas = Kelas::find($kelasId);
-            if (! $kelas) {
-                continue;
-            }
-
-            try {
+        [$tahfidzCount, $thGagal, $thError] = $this->snapshotPerSiswa(
+            $semesterSiswaRecords,
+            function ($siswa, $ss) use ($semester) {
+                $kelas = $this->kelasSiswa($ss, $siswa);
+                if (! $kelas) {
+                    return false;
+                }
                 RekapTahfidzSemester::snapshot($siswa, $semester);
-                $tahfidzCount++;
-            } catch (\Throwable $e) {
-                // Skip
+
+                return true;
             }
-        }
-        SemesterAuditLog::log($semester, 'tahfidz', 'snapshot', $tahfidzCount, [], $userId);
-        $logDetails[] = "Hafalan {$tahfidzCount} siswa di-lock";
+        );
+        SemesterAuditLog::log($semester, 'tahfidz', 'snapshot', $tahfidzCount, $this->detailGagal($thGagal, $thError), $userId);
+        $logDetails[] = "Hafalan {$tahfidzCount} siswa di-lock".$this->teksGagal($thGagal, $thError);
 
         // ═══ STEP 8: TUTUP SEMESTER ═══
         $semester->update(['status' => 'ditutup', 'is_aktif' => false]);
@@ -209,6 +180,62 @@ class TutupSemesterService
         SemesterAuditLog::log($semester, 'tutup', 'selesai', 0, ['ringkasan' => $logDetails], $userId);
 
         return $logDetails;
+    }
+
+    /**
+     * Jalankan satu langkah snapshot untuk seluruh siswa, sambil mencatat
+     * jumlah kegagalan dan pesan error pertama (tidak ada silent skip).
+     *
+     * @param  callable(Siswa, SemesterSiswa): bool  $callback  return false = dilewati (bukan gagal)
+     * @return array{0: int, 1: int, 2: ?string} [berhasil, gagal, error pertama]
+     */
+    private function snapshotPerSiswa($semesterSiswaRecords, callable $callback): array
+    {
+        $berhasil = 0;
+        $gagal = 0;
+        $errorPertama = null;
+
+        foreach ($semesterSiswaRecords as $ss) {
+            $siswa = $ss->siswa;
+            if (! $siswa) {
+                continue;
+            }
+
+            try {
+                if ($callback($siswa, $ss)) {
+                    $berhasil++;
+                }
+            } catch (\Throwable $e) {
+                $gagal++;
+                $errorPertama ??= $e->getMessage();
+            }
+        }
+
+        return [$berhasil, $gagal, $errorPertama];
+    }
+
+    /**
+     * Kelas tartil siswa pada semester ini (dari roster snapshot, fallback
+     * ke kelas saat ini). null bila siswa memang tidak punya kelas.
+     */
+    private function kelasSiswa(SemesterSiswa $ss, Siswa $siswa): ?Kelas
+    {
+        $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
+
+        return $kelasId ? Kelas::find($kelasId) : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function detailGagal(int $gagal, ?string $error): array
+    {
+        return $gagal ? ['gagal' => $gagal, 'error' => $error] : [];
+    }
+
+    private function teksGagal(int $gagal, ?string $error): string
+    {
+        return $gagal ? " ({$gagal} gagal: {$error})" : '';
     }
 
     /**

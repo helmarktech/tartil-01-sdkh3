@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class RekapRiwayatSemester extends Model
 {
     protected $table = 'rekap_riwayat_semesters';
+
     protected $fillable = [
         'semester_id', 'siswa_id',
         'kelas_tartil_id', 'kelas_reguler_id',
@@ -21,13 +22,33 @@ class RekapRiwayatSemester extends Model
         'locked_at' => 'datetime',
     ];
 
-    public function semester() { return $this->belongsTo(Semester::class); }
-    public function siswa() { return $this->belongsTo(Siswa::class); }
-    public function kelasTartil() { return $this->belongsTo(Kelas::class, 'kelas_tartil_id'); }
-    public function kelasReguler() { return $this->belongsTo(KelasReguler::class, 'kelas_reguler_id'); }
+    public function semester()
+    {
+        return $this->belongsTo(Semester::class);
+    }
+
+    public function siswa()
+    {
+        return $this->belongsTo(Siswa::class);
+    }
+
+    public function kelasTartil()
+    {
+        return $this->belongsTo(Kelas::class, 'kelas_tartil_id');
+    }
+
+    public function kelasReguler()
+    {
+        return $this->belongsTo(KelasReguler::class, 'kelas_reguler_id');
+    }
 
     /**
      * Snapshot riwayat perubahan kelas untuk 1 siswa di 1 semester.
+     *
+     * Sumber kebenaran per jenis perpindahan (mengikuti TANGGAL AKSI):
+     * - Tartil  : perpindahan_kelas (jenis tartil, status disetujui)
+     * - Reguler : riwayat_mutasis (jenis pindah_kelas_reguler, admin edit kelas)
+     * - Kenaikan: kenaikan_kelas_regulers (otomatis saat pembuatan TA baru)
      */
     public static function snapshot(Siswa $siswa, Semester $semester): self
     {
@@ -39,30 +60,62 @@ class RekapRiwayatSemester extends Model
         $kelasTartilId = $semSiswa?->kelas_id ?? $siswa->kelas_tartil_id;
         $kelasRegulerId = $semSiswa?->kelas_reguler_id ?? $siswa->kelas_reguler_id;
 
-        // Perpindahan dalam semester ini
+        $mulai = $semester->tanggal_mulai->copy()->startOfDay();
+        $selesai = $semester->tanggal_selesai->copy()->endOfDay();
+
+        // ── Perpindahan tartil yang disetujui pada semester ini ──
+        // Atribusi mengikuti TANGGAL AKSI (approved_at); created_at hanya
+        // fallback untuk data lama yang belum punya approved_at.
         $perpindahanList = PerpindahanKelas::where('siswa_id', $siswa->id)
-            ->where(function($q) use ($semester) {
-                $q->whereBetween('created_at', [$semester->tanggal_mulai, $semester->tanggal_selesai])
-                  ->orWhereBetween('tanggal_pindah', [$semester->tanggal_mulai, $semester->tanggal_selesai]);
+            ->where('jenis', 'tartil')
+            ->where('status', 'disetujui')
+            ->where(function ($q) use ($mulai, $selesai) {
+                $q->whereBetween('approved_at', [$mulai, $selesai])
+                    ->orWhere(function ($q2) use ($mulai, $selesai) {
+                        $q2->whereNull('approved_at')
+                            ->whereBetween('created_at', [$mulai, $selesai]);
+                    });
             })
             ->with(['kelasLama', 'kelasBaru'])
             ->get();
 
-        $pindahTartil = $perpindahanList->whereNotNull('kelas_tujuan_id')->count();
-        $pindahReguler = $perpindahanList->whereNotNull('kelas_reguler_tujuan_id')->count();
+        // ── Perpindahan reguler di tengah semester (admin edit kelas) ──
+        $mutasiReguler = RiwayatMutasi::where('mutasi_type', Siswa::class)
+            ->where('mutasi_id', $siswa->id)
+            ->where('jenis', 'pindah_kelas_reguler')
+            ->whereBetween('tanggal_mutasi', [$mulai, $selesai])
+            ->get();
 
-        $detailPindah = $perpindahanList->map(fn($p) => [
-            'jenis' => $p->kelas_tujuan_id ? 'tartil' : ($p->kelas_reguler_tujuan_id ? 'reguler' : 'lainnya'),
-            'dari_kelas' => $p->kelasLama?->nama ?? '-',
-            'ke_kelas' => $p->kelasBaru?->nama ?? '-',
-            'tanggal' => $p->tanggal_pindah?->format('Y-m-d') ?? $p->created_at->format('Y-m-d'),
-            'status' => $p->status,
-        ])->values()->toArray();
+        $detailPindah = collect();
+        foreach ($perpindahanList as $p) {
+            $detailPindah->push([
+                'jenis' => 'tartil',
+                'dari_kelas' => $p->kelasLama?->nama ?? '-',
+                'ke_kelas' => $p->kelasBaru?->nama ?? '-',
+                'tanggal' => ($p->approved_at ?? $p->created_at)->format('Y-m-d'),
+                'status' => $p->status,
+                'keterangan' => $p->alasan,
+            ]);
+        }
+        foreach ($mutasiReguler as $m) {
+            $detailPindah->push([
+                'jenis' => 'reguler',
+                'dari_kelas' => '-',
+                'ke_kelas' => '-',
+                'tanggal' => ($m->tanggal_mutasi ?? $m->created_at)->format('Y-m-d'),
+                'status' => 'disetujui',
+                'keterangan' => $m->keterangan,
+            ]);
+        }
+        $detailPindah = $detailPindah->sortBy('tanggal')->values()->toArray();
 
-        // Kenaikan kelas reguler
+        // ── Kenaikan kelas reguler (otomatis saat pembuatan TA baru) ──
+        // semester_id pada record kenaikan adalah atribusi otoritatif
+        // (menunjuk semester tujuan roster), jadi tidak perlu tebakan tanggal.
         $kenaikan = KenaikanKelasReguler::where('siswa_id', $siswa->id)
-            ->whereBetween('created_at', [$semester->tanggal_mulai, $semester->tanggal_selesai])
+            ->where('semester_id', $semester->id)
             ->with(['kelasLama', 'kelasBaru'])
+            ->orderByDesc('id')
             ->first();
 
         $detailKenaikan = null;
@@ -70,8 +123,8 @@ class RekapRiwayatSemester extends Model
             $detailKenaikan = [
                 'dari_reguler' => $kenaikan->kelasLama?->nama ?? '-',
                 'ke_reguler' => $kenaikan->kelasBaru?->nama ?? '-',
-                'tanggal' => $kenaikan->created_at->format('Y-m-d'),
-                'status' => $kenaikan->status,
+                'tanggal' => ($kenaikan->approved_at ?? $kenaikan->created_at)->format('Y-m-d'),
+                'status' => $kenaikan->kategori,
             ];
         }
 
@@ -80,8 +133,8 @@ class RekapRiwayatSemester extends Model
             [
                 'kelas_tartil_id' => $kelasTartilId,
                 'kelas_reguler_id' => $kelasRegulerId,
-                'jumlah_pindah_tartil' => $pindahTartil,
-                'jumlah_pindah_reguler' => $pindahReguler,
+                'jumlah_pindah_tartil' => $perpindahanList->count(),
+                'jumlah_pindah_reguler' => $mutasiReguler->count(),
                 'kenaikan_reguler' => $kenaikan ? 1 : 0,
                 'detail_perpindahan' => $detailPindah,
                 'detail_kenaikan' => $detailKenaikan,

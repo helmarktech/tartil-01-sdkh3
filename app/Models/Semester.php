@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Semester extends Model
 {
-    protected $fillable = ['tahun_ajaran', 'jenis', 'tanggal_mulai', 'tanggal_selesai', 'is_aktif', 'status'];
+    protected $fillable = ['tahun_ajaran', 'jenis', 'tanggal_mulai', 'tanggal_selesai', 'is_aktif', 'status', 'kkm'];
 
     protected $casts = [
         'tanggal_mulai' => 'date',

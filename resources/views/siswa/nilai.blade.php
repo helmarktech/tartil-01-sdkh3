@@ -44,14 +44,14 @@
                 </div>
             </div>
 
-            {{-- Predikat + Kelulusan (KKM 80) --}}
+            {{-- Predikat + Kelulusan (KKM per semester) --}}
             <div class="sr-predikat {{ match($r['predikat']) { 'ISTIMEWA', 'SANGAT BAIK' => 'a', 'BAIK' => 'b', 'CUKUP BAIK' => 'c', default => 'd' } }}">
                 {{ $r['predikat'] }}
             </div>
             @if($r['lulus'] !== null)
             <div style="text-align: center; margin-bottom: 14px;">
                 <span style="font-size: 11px; font-weight: 700; padding: 3px 12px; border-radius: 999px; background: {{ $r['lulus'] ? '#E9F0E9' : '#ffebee' }}; color: {{ $r['lulus'] ? '#5A7D5A' : '#A85A52' }};">
-                    {{ $r['lulus'] ? 'LULUS (KKM 80)' : 'TIDAK LULUS (KKM 80)' }}
+                    {{ $r['lulus'] ? 'LULUS (KKM '.$r['kkm'].')' : 'TIDAK LULUS (KKM '.$r['kkm'].')' }}
                 </span>
             </div>
             @endif

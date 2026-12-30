@@ -2,17 +2,18 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
-use App\Models\Semester;
-use App\Models\SemesterSiswa;
-use App\Models\Siswa;
+use App\Http\Controllers\PenilaianRaporInternalController;
 use App\Models\Kelas;
-use App\Models\RekapR2Akhir;
+use App\Models\KopSuratRapor;
 use App\Models\RekapJurnalSemester;
 use App\Models\RekapMunaqosyahSemester;
+use App\Models\RekapR2Akhir;
 use App\Models\RekapRiwayatSemester;
-use App\Models\KopSuratRapor;
+use App\Models\Semester;
 use App\Models\SemesterAuditLog;
+use App\Models\SemesterSiswa;
+use App\Models\Siswa;
+use Illuminate\Console\Command;
 
 class SemesterRetroactiveLock extends Command
 {
@@ -27,7 +28,7 @@ class SemesterRetroactiveLock extends Command
         $semesterId = $this->argument('semester');
         $lockAll = $this->option('all');
 
-        if (!$semesterId && !$lockAll) {
+        if (! $semesterId && ! $lockAll) {
             $this->error('Gunakan: php artisan semester:retroactive-lock {semester_id} atau --all');
             $this->info('Semester yang sudah ditutup:');
             $semesters = Semester::where('status', 'ditutup')->orderBy('tanggal_mulai', 'desc')->get();
@@ -37,6 +38,7 @@ class SemesterRetroactiveLock extends Command
                 $status = ($hasR2 > 0 && $hasJurnal > 0) ? '✅ Lengkap' : (($hasR2 > 0) ? '⚠️ R2 only' : '❌ Belum lock');
                 $this->info("  ID {$s->id}: {$s->nama} — {$status}");
             }
+
             return 1;
         }
 
@@ -49,18 +51,27 @@ class SemesterRetroactiveLock extends Command
         foreach ($semesters as $semester) {
             $this->info("\n══════════════════════════════════════════");
             $this->info("Processing: {$semester->nama} (ID: {$semester->id})");
-            $this->info("══════════════════════════════════════════");
+            $this->info('══════════════════════════════════════════');
 
             if ($semester->status !== 'ditutup') {
-                $this->warn("  Semester belum ditutup. Lewati.");
+                $this->warn('  Semester belum ditutup. Lewati.');
+
                 continue;
             }
 
-            // Cek apakah sudah pernah di-lock
+            // Kunci KKM semester bila belum ada (snapshot kelulusan historis)
+            if ($semester->kkm === null) {
+                $semester->kkm = PenilaianRaporInternalController::KKM;
+                $semester->save();
+                $this->info("  ✅ KKM dikunci ({$semester->kkm})");
+            }
+
+            // Semua langkah snapshot bersifat idempoten (updateOrCreate), jadi
+            // aman dijalankan ulang untuk mem-backfill bagian yang belum ada
+            // (mis. is_lulus & riwayat pada semester yang di-lock versi lama).
             $existingJurnal = RekapJurnalSemester::where('semester_id', $semester->id)->count();
             if ($existingJurnal > 0) {
-                $this->warn("  Sudah pernah di-lock ({$existingJurnal} jurnal snapshots). Lewati.");
-                continue;
+                $this->warn("  Sudah pernah di-lock ({$existingJurnal} jurnal snapshots) — refresh & backfill bagian yang kurang.");
             }
 
             // Ambil semua siswa yang pernah ada di semester ini
@@ -70,7 +81,7 @@ class SemesterRetroactiveLock extends Command
 
             // Fallback: jika semester_siswa kosong, isi dari data siswa aktif
             if ($semesterSiswaRecords->isEmpty()) {
-                $this->warn("  semester_siswa kosong. Mengisi dari data siswa aktif...");
+                $this->warn('  semester_siswa kosong. Mengisi dari data siswa aktif...');
                 $aktifSiswas = Siswa::where('status', 'aktif')->get();
                 foreach ($aktifSiswas as $siswa) {
                     SemesterSiswa::firstOrCreate(
@@ -89,11 +100,17 @@ class SemesterRetroactiveLock extends Command
             $r2Count = 0;
             foreach ($semesterSiswaRecords as $ss) {
                 $siswa = $ss->siswa;
-                if (!$siswa) continue;
+                if (! $siswa) {
+                    continue;
+                }
                 $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-                if (!$kelasId) continue;
+                if (! $kelasId) {
+                    continue;
+                }
                 $kelas = Kelas::find($kelasId);
-                if (!$kelas) continue;
+                if (! $kelas) {
+                    continue;
+                }
 
                 try {
                     RekapR2Akhir::calculateAndSave($siswa, $semester, $kelas);
@@ -109,11 +126,17 @@ class SemesterRetroactiveLock extends Command
             $jurnalCount = 0;
             foreach ($semesterSiswaRecords as $ss) {
                 $siswa = $ss->siswa;
-                if (!$siswa) continue;
+                if (! $siswa) {
+                    continue;
+                }
                 $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-                if (!$kelasId) continue;
+                if (! $kelasId) {
+                    continue;
+                }
                 $kelas = Kelas::find($kelasId);
-                if (!$kelas) continue;
+                if (! $kelas) {
+                    continue;
+                }
 
                 try {
                     RekapJurnalSemester::snapshot($siswa, $semester, $kelas);
@@ -129,7 +152,9 @@ class SemesterRetroactiveLock extends Command
             $mqCount = 0;
             foreach ($semesterSiswaRecords as $ss) {
                 $siswa = $ss->siswa;
-                if (!$siswa) continue;
+                if (! $siswa) {
+                    continue;
+                }
 
                 try {
                     RekapMunaqosyahSemester::snapshot($siswa, $semester);
@@ -145,13 +170,15 @@ class SemesterRetroactiveLock extends Command
             $rwCount = 0;
             foreach ($semesterSiswaRecords as $ss) {
                 $siswa = $ss->siswa;
-                if (!$siswa) continue;
+                if (! $siswa) {
+                    continue;
+                }
 
                 try {
                     RekapRiwayatSemester::snapshot($siswa, $semester);
                     $rwCount++;
                 } catch (\Throwable $e) {
-                    $this->error("    Riwayat gagal: {$siswa->nis}");
+                    $this->error("    Riwayat gagal: {$siswa->nis} — {$e->getMessage()}");
                 }
             }
             SemesterAuditLog::log($semester, 'riwayat', 'retroactive', $rwCount);
@@ -159,23 +186,24 @@ class SemesterRetroactiveLock extends Command
 
             // 5. Snapshot Kop Surat (jika belum ada)
             $existingKop = KopSuratRapor::where('semester_id', $semester->id)->first();
-            if (!$existingKop) {
+            if (! $existingKop) {
                 try {
                     KopSuratRapor::snapshotSemester($semester->id);
                     SemesterAuditLog::log($semester, 'kop_surat', 'retroactive', 1);
-                    $this->info("  ✅ Kop surat di-arsip");
+                    $this->info('  ✅ Kop surat di-arsip');
                 } catch (\Throwable $e) {
                     $this->error("  ❌ Kop surat gagal: {$e->getMessage()}");
                 }
             } else {
-                $this->info("  ⏭️ Kop surat sudah ada, lewati");
+                $this->info('  ⏭️ Kop surat sudah ada, lewati');
             }
 
-            $this->info("  ──────────────────────────────────────");
+            $this->info('  ──────────────────────────────────────');
             $this->info("  SELESAI: {$semester->nama}");
         }
 
         $this->info("\n✅ Semua semester berhasil di-proses.");
+
         return 0;
     }
 }

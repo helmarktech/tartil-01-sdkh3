@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\PenilaianRaporInternalController;
 use App\Services\JurnalSiswaService;
 use Illuminate\Database\Eloquent\Model;
 
@@ -11,11 +12,12 @@ class RekapR2Akhir extends Model
 
     protected $fillable = [
         'semester_id', 'kelas_id', 'siswa_id',
-        'r2_harian', 'r2_penilaian', 'r2_akhir',
+        'r2_harian', 'r2_penilaian', 'r2_akhir', 'is_lulus',
         'jumlah_indikator', 'jumlah_terisi', 'is_mutasi', 'last_calculated',
     ];
 
     protected $casts = [
+        'is_lulus' => 'boolean',
         'is_mutasi' => 'boolean',
         'last_calculated' => 'datetime',
     ];
@@ -99,12 +101,19 @@ class RekapR2Akhir extends Model
         // nilai B/C/K harian tidak lagi masuk penilaian rapor).
         $r2Akhir = $r2Penilaian;
 
+        // Kelulusan terhadap KKM semester (snapshot KKM bila sudah dikunci saat
+        // tutup semester; kalau belum, pakai KKM default yang berlaku).
+        // null = belum ada nilai sama sekali (bukan "tidak lulus").
+        $kkm = $semester->kkm ?? PenilaianRaporInternalController::KKM;
+        $isLulus = $nilaiFilled->count() > 0 ? ($r2Akhir >= $kkm) : null;
+
         return static::updateOrCreate(
             ['semester_id' => $semester->id, 'kelas_id' => $kelas->id, 'siswa_id' => $siswa->id],
             [
                 'r2_harian' => $r2Harian,
                 'r2_penilaian' => $r2Penilaian,
                 'r2_akhir' => $r2Akhir,
+                'is_lulus' => $isLulus,
                 'jumlah_indikator' => $indikators->count(),
                 'jumlah_terisi' => $nilaiFilled->count(),
                 'is_mutasi' => $siswa->isMutasi,

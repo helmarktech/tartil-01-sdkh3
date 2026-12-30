@@ -12,6 +12,7 @@ use App\Models\RekapMunaqosyahSemester;
 use App\Models\RekapR2Akhir;
 use App\Models\Semester;
 use App\Services\JurnalSiswaService;
+use App\Services\RekapKelulusanService;
 use Illuminate\Http\Request;
 
 class SiswaDashboardController extends Controller
@@ -210,6 +211,7 @@ class SiswaDashboardController extends Controller
                 $r2P = $rata !== null ? (int) round($rata) : null;
                 $r2H = JurnalSiswaService::r2Harian($siswa->id, $sem);
                 $r2A = $r2P;
+                $lulus = $r2A !== null ? ($r2A >= RekapKelulusanService::kkm($sem)) : null;
             } else {
                 // Semester ditutup: HANYA dari rekap_r2_akhirs (data terkunci
                 // saat tutup semester) — tidak ada perhitungan ulang.
@@ -222,16 +224,20 @@ class SiswaDashboardController extends Controller
                 $r2H = $rekap->r2_harian;
                 $r2P = $rekap->r2_penilaian;
                 $r2A = $rekap->r2_akhir;
+                // Kelulusan dari snapshot terkunci; fallback hitung dari r2_akhir
+                // untuk baris lama yang belum di-backfill is_lulus.
+                $lulus = $rekap->is_lulus ?? ($r2A !== null ? ($r2A >= RekapKelulusanService::kkm($sem)) : null);
             }
 
-            // Predikat resmi (sama dengan rapor PDF) + kelulusan KKM 80
+            // Predikat resmi (sama dengan rapor PDF) + kelulusan KKM semester
             $raporList[] = [
                 'semester' => $sem,
                 'r2_harian' => $r2H,
                 'r2_penilaian' => $r2P,
                 'r2_akhir' => $r2A,
                 'predikat' => PenilaianRaporNilai::predikat($r2A),
-                'lulus' => $r2A !== null ? ($r2A >= PenilaianRaporInternalController::KKM) : null,
+                'lulus' => $lulus,
+                'kkm' => RekapKelulusanService::kkm($sem),
                 'berjalan' => $berjalan,
             ];
         }
