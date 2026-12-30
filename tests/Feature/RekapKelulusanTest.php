@@ -177,6 +177,8 @@ class RekapKelulusanTest extends TestCase
             ->assertOk()
             ->assertSee('LULUS')
             ->assertSee('TIDAK LULUS')
-            ->assertSee('Belum Dinilai');
+            ->assertSee('Belum Dinilai')
+            // Kartu ringkasan menampilkan nama guru kelas asal agar tidak ambigu
+            ->assertSee('Guru: Ust. Test');
     }
 }

@@ -92,12 +92,14 @@
         <div class="card-tartil" style="background: #f8f9fa; text-align: center;">
             <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Kelas Asal</div>
             <div style="font-size: 18px; font-weight: 600; color: var(--text-primary);">{{ $kelasAsal->nama }}</div>
-            <div style="font-size: 12px; color: var(--text-muted);"><span class="badge-subject">{{ $kelasAsal->jenis }}</span></div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 2px;"><span class="badge-subject">{{ $kelasAsal->jenis }}</span></div>
+            <div style="font-size: 12px; color: var(--text-muted);">Guru: {{ $kelasAsal->guru->nama ?? '-' }}</div>
         </div>
         <div class="card-tartil" style="background: #fff3e0; text-align: center;">
             <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 4px;">Kelas Tujuan</div>
             <div style="font-size: 18px; font-weight: 600; color: var(--text-primary);">{{ $kelasTujuan->nama }}</div>
-            <div style="font-size: 12px; color: var(--text-muted);"><span class="badge-subject">{{ $kelasTujuan->jenis }}</span></div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 2px;"><span class="badge-subject">{{ $kelasTujuan->jenis }}</span></div>
+            <div style="font-size: 12px; color: var(--text-muted);">Guru: {{ $kelasTujuan->guru->nama ?? '-' }}</div>
         </div>
     </div>
     @endif
