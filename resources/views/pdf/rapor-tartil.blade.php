@@ -13,8 +13,8 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 .kop-table td { vertical-align: middle; padding: 0; }
 /* Hanya batas maksimum — dompdf mengabaikan object-fit; width+height
    sekaligus membuat logo gepeng. Rasio asli gambar tetap terjaga. */
-.kop-logo { max-width: 90px; max-height: 90px; width: auto; height: auto; }
-.kop-logo-box { width: 90px; height: 90px; border: 1px solid #ccc; text-align: center; line-height: 90px; font-size: 10px; color: #999; }
+.kop-logo { max-width: 120px; max-height: 120px; width: auto; height: auto; }
+.kop-logo-box { width: 120px; height: 120px; border: 1px solid #ccc; text-align: center; line-height: 120px; font-size: 10px; color: #999; }
 .kop-title { font-size: 16px; font-weight: 700; color: #2c3e50; text-transform: uppercase; text-align: center; }
 .kop-subtitle { font-size: 12px; color: #555; text-align: center; }
 .kop-school { font-size: 13px; font-weight: 700; color: #2c3e50; text-align: center; margin-top: 2px; }
@@ -72,7 +72,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 {{-- Kop Surat --}}
 <table class="kop-table">
     <tr>
-        <td style="width: 95px;">
+        <td style="width: 130px;">
             @if($kop->logo_base64)
             <img src="{{ $kop->logo_base64 }}" class="kop-logo">
             @else
@@ -87,7 +87,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
             <div class="kop-meta">{{ $kop->alamat }}{{ $kop->alamat && $kop->telepon ? ' | Telp: ' : '' }}{{ $kop->telepon }}</div>
             @endif
         </td>
-        <td style="width: 95px; text-align: right;">
+        <td style="width: 130px; text-align: right;">
             @if($kop->logo_kanan_base64)
             <img src="{{ $kop->logo_kanan_base64 }}" class="kop-logo">
             @endif
