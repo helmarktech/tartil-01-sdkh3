@@ -59,8 +59,8 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 /* TTD */
 .ttd-spacer { height: 15px; }
 .ttd-table { width: 100%; border-collapse: collapse; }
-.ttd-table td { width: 50%; text-align: center; vertical-align: bottom; font-size: 11px; padding: 0 15px; border: none; }
-.ttd-jabatan { margin-bottom: 80px; line-height: 1.6; }
+.ttd-table td { width: 50%; text-align: center; vertical-align: top; font-size: 11px; padding: 0 15px; border: none; }
+.ttd-jabatan { margin-bottom: 62px; line-height: 1.6; }
 .ttd-nama { font-weight: 700; }
 .ttd-nip { font-size: 10px; color: #666; margin-top: 2px; }
 
