@@ -13,8 +13,8 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 .kop-table td { vertical-align: middle; padding: 0; }
 /* Hanya batas maksimum — dompdf mengabaikan object-fit; width+height
    sekaligus membuat logo gepeng. Rasio asli gambar tetap terjaga. */
-.kop-logo { max-width: 110px; max-height: 110px; width: auto; height: auto; }
-.kop-logo-box { width: 110px; height: 110px; border: 1px solid #ccc; text-align: center; line-height: 110px; font-size: 10px; color: #999; }
+.kop-logo { max-width: 105px; max-height: 105px; width: auto; height: auto; }
+.kop-logo-box { width: 105px; height: 105px; border: 1px solid #ccc; text-align: center; line-height: 105px; font-size: 10px; color: #999; }
 .kop-title { font-size: 16px; font-weight: 700; color: #2c3e50; text-transform: uppercase; text-align: center; }
 .kop-subtitle { font-size: 12px; color: #555; text-align: center; }
 .kop-school { font-size: 13px; font-weight: 700; color: #2c3e50; text-align: center; margin-top: 2px; }
@@ -157,10 +157,15 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 <div class="section-title">B. Rekapitulasi Nilai (R2)</div>
 <table class="r2-table">
     <tr>
-        <td style="background:#fff3e0">
+        <td style="background:#fff3e0; width: 50%;">
             <div class="r2-label">Nilai Rapor</div>
             <div class="r2-value" style="color:#ef6c00">{{ $rekap['r2_akhir'] }}</div>
             <div class="r2-desc">Rata-rata Penilaian Internal per indikator</div>
+        </td>
+        <td style="background:#eef2f5; width: 50%;">
+            <div class="r2-label">Predikat Akhir</div>
+            <div class="r2-value" style="color:#2c3e50">{{ \App\Models\PenilaianRaporNilai::predikat($rekap['r2_akhir']) }}</div>
+            <div class="r2-desc">&nbsp;</div>
         </td>
     </tr>
 </table>
@@ -199,14 +204,6 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 <div style="font-size: 11px; color: #777; font-style: italic; margin-bottom: 6px;">Belum ada setoran hafal pada semester ini.</div>
 @endif
 @endif
-
-{{-- Predikat --}}
-<div class="predikat">
-    <div class="pl">Predikat Akhir</div>
-    <div class="pv">
-        {{ \App\Models\PenilaianRaporNilai::predikat($rekap['r2_akhir']) }}
-    </div>
-</div>
 
 {{-- Keputusan (ambang = KKM semester, terkunci saat tutup semester) --}}
 <div class="keputusan">
