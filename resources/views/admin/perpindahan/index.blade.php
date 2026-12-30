@@ -135,10 +135,12 @@
                             <th>Nama</th>
                             <th>L/P</th>
                             <th>Kelas Reguler</th>
+                            <th style="text-align: center;">Hasil {{ $semesterLalu?->label_kalimat ?? 'Smt Lalu' }}<br><span style="font-size: 9px; font-weight: 400;">(KKM 80)</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach($siswaList as $i => $s)
+                        @php $lulusSmtLalu = $petaKelulusan[$s->id] ?? null; @endphp
                         <tr>
                             <td style="text-align: center;">
                                 <input type="checkbox" name="siswa_ids[]" class="siswa-check" value="{{ $s->id }}">
@@ -148,6 +150,15 @@
                             <td style="font-weight: 500;">{{ $s->nama }}</td>
                             <td>{{ $s->jenis_kelamin == 'L' ? 'L' : 'P' }}</td>
                             <td>{{ $s->kelasReguler->nama ?? '-' }}</td>
+                            <td style="text-align: center;">
+                                @if($lulusSmtLalu === true)
+                                    <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #E9F0E9; color: #5A7D5A;">LULUS</span>
+                                @elseif($lulusSmtLalu === false)
+                                    <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #ffebee; color: #A85A52;">TIDAK LULUS</span>
+                                @else
+                                    <span style="font-size: 11px; color: var(--text-muted);">Belum Dinilai</span>
+                                @endif
+                            </td>
                         </tr>
                         @endforeach
                     </tbody>

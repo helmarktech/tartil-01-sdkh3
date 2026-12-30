@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Siswa;
-use App\Models\Kelas;
-use App\Models\Semester;
-use App\Models\PerpindahanKelas;
 use App\Models\Guru;
+use App\Models\Kelas;
+use App\Models\PerpindahanKelas;
+use App\Models\Semester;
+use App\Models\Siswa;
+use App\Services\RekapKelulusanService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PerpindahanTartilController extends Controller
@@ -65,8 +66,12 @@ class PerpindahanTartilController extends Controller
             $siswa = Siswa::find($siswaId);
 
             // Skip kalau siswa sudah di kelas tujuan atau tidak aktif
-            if ($siswa->kelas_tartil_id == $request->kelas_tujuan_id) continue;
-            if ($siswa->status !== 'aktif') continue;
+            if ($siswa->kelas_tartil_id == $request->kelas_tujuan_id) {
+                continue;
+            }
+            if ($siswa->status !== 'aktif') {
+                continue;
+            }
 
             PerpindahanKelas::create([
                 'siswa_id' => $siswaId,
@@ -94,13 +99,15 @@ class PerpindahanTartilController extends Controller
         $kelasTujuan = null;
         $siswaList = collect();
 
-        // Semua kelas tartil aktif
+        // Semua kelas tartil aktif (urut jenis di PHP — kompatibel lintas driver)
+        $urutanJenis = ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz'];
         $kelasList = Kelas::where('status', 'aktif')
             ->with('guru')
-            ->withCount(['siswas' => fn($q) => $q->where('status', 'aktif')])
-            ->orderByRaw("FIELD(jenis, 'BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz')")
+            ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
             ->orderBy('nama')
-            ->get();
+            ->get()
+            ->sortBy(fn ($k) => array_search($k->jenis, $urutanJenis) !== false ? array_search($k->jenis, $urutanJenis) : 99)
+            ->values();
 
         $semester = Semester::aktif()->first();
 
@@ -116,11 +123,19 @@ class PerpindahanTartilController extends Controller
                 $step = 3;
             }
         }
+
         // Step 2: Pilih kelas tujuan
         elseif ($request->filled('kelas_asal_id')) {
             $kelasAsal = Kelas::find($request->kelas_asal_id);
             $step = 2;
         }
+
+        // Hasil kelulusan semester sebelumnya (ditutup) per siswa — acuan
+        // admin saat memutuskan perpindahan kelas tartil.
+        $semesterLalu = RekapKelulusanService::semesterKelulusanTerakhir();
+        $petaKelulusan = $semesterLalu
+            ? RekapKelulusanService::petaPerSiswa($semesterLalu)
+            : [];
 
         // Riwayat perpindahan
         $perpindahans = PerpindahanKelas::with(['siswa', 'kelasLama', 'kelasBaru', 'semester', 'approver', 'pengaju', 'guruTujuan'])
@@ -128,7 +143,8 @@ class PerpindahanTartilController extends Controller
             ->orderBy('created_at', 'desc')->paginate(20);
 
         return view('admin.perpindahan.index', compact(
-            'kelasList', 'kelasAsal', 'kelasTujuan', 'siswaList', 'step', 'semester', 'perpindahans'
+            'kelasList', 'kelasAsal', 'kelasTujuan', 'siswaList', 'step', 'semester', 'perpindahans',
+            'semesterLalu', 'petaKelulusan'
         ));
     }
 
@@ -167,7 +183,7 @@ class PerpindahanTartilController extends Controller
                     ->update(['jumlah_siswa' => \DB::raw('jumlah_siswa + 1'), 'updated_at' => now()]);
             }
 
-            return back()->with('success', 'Perpindahan disetujui. Siswa ' . $perpindahan->siswa->nama . ' pindah ke ' . $perpindahan->kelasBaru->nama . '.');
+            return back()->with('success', 'Perpindahan disetujui. Siswa '.$perpindahan->siswa->nama.' pindah ke '.$perpindahan->kelasBaru->nama.'.');
         });
     }
 
@@ -183,6 +199,7 @@ class PerpindahanTartilController extends Controller
             'approved_at' => now(),
             'catatan' => $request->catatan,
         ]);
+
         return back()->with('success', 'Perpindahan ditolak.');
     }
 
@@ -197,7 +214,9 @@ class PerpindahanTartilController extends Controller
         $count = 0;
         foreach ($request->ids as $id) {
             $p = PerpindahanKelas::find($id);
-            if (!$p || $p->status !== 'pending') continue;
+            if (! $p || $p->status !== 'pending') {
+                continue;
+            }
 
             \DB::transaction(function () use ($p) {
                 $p->update([
@@ -226,7 +245,9 @@ class PerpindahanTartilController extends Controller
         $count = 0;
         foreach ($request->ids as $id) {
             $p = PerpindahanKelas::find($id);
-            if (!$p || $p->status !== 'pending') continue;
+            if (! $p || $p->status !== 'pending') {
+                continue;
+            }
 
             $p->update([
                 'status' => 'ditolak',
@@ -243,9 +264,12 @@ class PerpindahanTartilController extends Controller
     public function guruCreate()
     {
         $guru = auth()->user()?->guru;
-        if (!$guru) return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        }
         $kelasList = Kelas::where('status', 'aktif')->with('guru')->orderBy('nama')->get();
         $semester = Semester::aktif()->first();
+
         return view('guru.perpindahan.create', compact('kelasList', 'semester'));
     }
 
@@ -271,6 +295,7 @@ class PerpindahanTartilController extends Controller
             'diajukan_oleh' => auth()->id(),
             'guru_tujuan_id' => $kelasBaru->guru_id,
         ]);
+
         return redirect()->route('guru.dashboard')->with('success', 'Pengajuan perpindahan kelas dikirim. Menunggu persetujuan.');
     }
 
@@ -278,7 +303,9 @@ class PerpindahanTartilController extends Controller
     public function guruMassalIndex(Request $request)
     {
         $guru = auth()->user()?->guru;
-        if (!$guru) return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        }
 
         $step = 1;
         $kelasAsal = null;
@@ -286,12 +313,14 @@ class PerpindahanTartilController extends Controller
         $siswaList = collect();
 
         $semester = Semester::aktif()->first();
-        if (!$semester) return back()->with('error', 'Tidak ada semester aktif.');
+        if (! $semester) {
+            return back()->with('error', 'Tidak ada semester aktif.');
+        }
 
         // Kelas asal: HANYA kelas yang diajar oleh guru ini
         $kelasAsalList = Kelas::where('status', 'aktif')
             ->where('guru_id', $guru->id)
-            ->withCount(['siswas' => fn($q) => $q->where('status', 'aktif')])
+            ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
             ->orderBy('nama')
             ->get();
 
@@ -325,7 +354,7 @@ class PerpindahanTartilController extends Controller
             $kelasAsal = Kelas::where('id', $request->kelas_asal_id)
                 ->where('guru_id', $guru->id)
                 ->first();
-            if (!$kelasAsal) {
+            if (! $kelasAsal) {
                 return back()->with('error', 'Kelas asal tidak valid atau bukan kelas yang Anda ajar.');
             }
             $step = 2;
@@ -346,7 +375,9 @@ class PerpindahanTartilController extends Controller
     public function guruMassalStore(Request $request)
     {
         $guru = auth()->user()?->guru;
-        if (!$guru) return back()->with('error', 'Data guru tidak ditemukan. Hubungi admin.');
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan. Hubungi admin.');
+        }
 
         $request->validate([
             'siswa_ids' => 'required|array|min:1',
@@ -365,7 +396,7 @@ class PerpindahanTartilController extends Controller
         $kelasAsal = Kelas::where('id', $request->kelas_asal_id)
             ->where('guru_id', $guru->id)
             ->first();
-        if (!$kelasAsal) {
+        if (! $kelasAsal) {
             return back()->with('error', 'Kelas asal bukan kelas yang Anda ajar.');
         }
 
@@ -379,8 +410,16 @@ class PerpindahanTartilController extends Controller
                 $siswa = Siswa::find($siswaId);
 
                 // Skip jika sudah di kelas tujuan atau tidak aktif
-                if ($siswa->kelas_tartil_id == $request->kelas_tujuan_id) { $skipped++; continue; }
-                if ($siswa->status !== 'aktif') { $skipped++; continue; }
+                if ($siswa->kelas_tartil_id == $request->kelas_tujuan_id) {
+                    $skipped++;
+
+                    continue;
+                }
+                if ($siswa->status !== 'aktif') {
+                    $skipped++;
+
+                    continue;
+                }
 
                 PerpindahanKelas::create([
                     'siswa_id' => $siswaId,
@@ -398,13 +437,16 @@ class PerpindahanTartilController extends Controller
             DB::commit();
 
             $message = "{$count} pengajuan perpindahan berhasil dikirim.";
-            if ($skipped > 0) $message .= " {$skipped} siswa dilewati (sudah di kelas tujuan/tidak aktif).";
-            $message .= " Menunggu persetujuan admin dan guru kelas tujuan.";
+            if ($skipped > 0) {
+                $message .= " {$skipped} siswa dilewati (sudah di kelas tujuan/tidak aktif).";
+            }
+            $message .= ' Menunggu persetujuan admin dan guru kelas tujuan.';
 
             return redirect()->route('guru.perpindahan.massal')->with('success', $message);
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Gagal mengajukan: ' . $e->getMessage());
+
+            return back()->with('error', 'Gagal mengajukan: '.$e->getMessage());
         }
     }
 
@@ -412,19 +454,24 @@ class PerpindahanTartilController extends Controller
     public function guruApprovalIndex()
     {
         $guru = auth()->user()?->guru;
-        if (!$guru) return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        }
         $perpindahans = PerpindahanKelas::with(['siswa', 'kelasLama', 'kelasBaru', 'semester'])
             ->where('guru_tujuan_id', $guru->id)
             ->where('status', 'pending')
             ->where('jenis', 'tartil')
             ->orderBy('created_at', 'desc')->get();
+
         return view('guru.perpindahan.approval', compact('perpindahans'));
     }
 
     public function guruApprove(PerpindahanKelas $perpindahan)
     {
         $guru = auth()->user()?->guru;
-        if (!$guru) return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        }
         if ($perpindahan->guru_tujuan_id !== $guru->id) {
             abort(403, 'Anda bukan guru kelas tujuan.');
         }
@@ -434,13 +481,16 @@ class PerpindahanTartilController extends Controller
             'approved_at' => now(),
         ]);
         $perpindahan->siswa->update(['kelas_tartil_id' => $perpindahan->kelas_baru_id]);
+
         return back()->with('success', 'Perpindahan disetujui.');
     }
 
     public function guruTolak(Request $request, PerpindahanKelas $perpindahan)
     {
         $guru = auth()->user()?->guru;
-        if (!$guru) return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        if (! $guru) {
+            return back()->with('error', 'Data guru tidak ditemukan untuk akun ini. Hubungi admin.');
+        }
         if ($perpindahan->guru_tujuan_id !== $guru->id) {
             abort(403, 'Anda bukan guru kelas tujuan.');
         }
@@ -450,6 +500,7 @@ class PerpindahanTartilController extends Controller
             'approved_at' => now(),
             'catatan' => $request->catatan,
         ]);
+
         return back()->with('success', 'Perpindahan ditolak.');
     }
 }

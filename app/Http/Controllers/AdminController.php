@@ -32,6 +32,7 @@ use App\Models\TahunAjaran;
 use App\Models\UjianMunaqosyah;
 use App\Models\User;
 use App\Services\JurnalSiswaService;
+use App\Services\RekapKelulusanService;
 use App\Services\RekapPengisianJurnal;
 use App\Services\TutupSemesterService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -2288,6 +2289,9 @@ class AdminController extends Controller
             'r2Harian' => [],
             'r2Penilaian' => [],
             'jurnalHari' => [],
+            // Kelulusan per semester (KKM 80, via RekapKelulusanService)
+            'lulusSemester' => [],
+            'tidakLulusSemester' => [],
             // Data per TA (untuk ringkasan card dan munaqosyah per TA)
             'perTA' => [],
             'munaqosyah' => [],
@@ -2317,12 +2321,18 @@ class AdminController extends Controller
                     $data['jurnalHari'][] = $isBerjalan
                         ? $this->rataMengajiAktif($sem)
                         : round(RekapJurnalSemester::where('semester_id', $sem->id)->avg('total_hari') ?? 0, 1);
+
+                    $k = RekapKelulusanService::perSemester($sem);
+                    $data['lulusSemester'][] = $k['lulus'];
+                    $data['tidakLulusSemester'][] = $k['tidakLulus'];
                 } else {
                     $data['siswa'][] = 0;
                     $data['r2Akhir'][] = 0;
                     $data['r2Harian'][] = 0;
                     $data['r2Penilaian'][] = 0;
                     $data['jurnalHari'][] = 0;
+                    $data['lulusSemester'][] = 0;
+                    $data['tidakLulusSemester'][] = 0;
                 }
             }
         }
@@ -2340,6 +2350,15 @@ class AdminController extends Controller
             $totalMunaqosyah = UjianMunaqosyah::whereIn('semester_id', $semIds)->count();
             $totalPenilaian = PenilaianRaporInternal::whereIn('semester_id', $semIds)->count();
 
+            // Kelulusan per TA: akumulasi lulus/tidak lulus dari seluruh semester TA
+            $lulusTa = 0;
+            $tidakLulusTa = 0;
+            foreach ($semIds as $sid) {
+                $k = RekapKelulusanService::perSemester(Semester::find($sid));
+                $lulusTa += $k['lulus'];
+                $tidakLulusTa += $k['tidakLulus'];
+            }
+
             $data['perTA'][$ta] = [
                 'totalSiswa' => $totalSiswa,
                 'rataR2Akhir' => $r2Avg ? round($r2Avg, 2) : 0,
@@ -2347,6 +2366,8 @@ class AdminController extends Controller
                 'totalSemester' => $totalSemester,
                 'totalMunaqosyah' => $totalMunaqosyah,
                 'totalPenilaian' => $totalPenilaian,
+                'lulus' => $lulusTa,
+                'tidakLulus' => $tidakLulusTa,
             ];
 
             // Munaqosyah per TA per tingkat + detail per ujian

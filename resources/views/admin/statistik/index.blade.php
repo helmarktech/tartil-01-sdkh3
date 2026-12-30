@@ -286,6 +286,18 @@
                         @endforeach
                     </tr>
                     <tr>
+                        <td>Siswa Lulus (KKM 80)</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;"><strong style="color: #5A7D5A;">{{ $chartData['perTA'][$ta]['lulus'] ?? 0 }}</strong></td>
+                        @endforeach
+                    </tr>
+                    <tr>
+                        <td>Siswa Tidak Lulus</td>
+                        @foreach($chartData['taLabels'] as $ta)
+                        <td style="text-align: center;"><strong style="color: #A85A52;">{{ $chartData['perTA'][$ta]['tidakLulus'] ?? 0 }}</strong></td>
+                        @endforeach
+                    </tr>
+                    <tr>
                         <td>Peserta Munaqosyah</td>
                         @foreach($chartData['taLabels'] as $ta)
                         <td style="text-align: center;">{{ $mqRows[$ta]['peserta'] }}</td>
@@ -306,6 +318,12 @@
                 </tbody>
             </table>
         </div>
+    </div>
+
+    {{-- ══════ KELULUSAN PER SEMESTER (KKM 80) ══════ --}}
+    <div class="stat-card" style="margin-bottom: 20px;">
+        <div class="stat-card-title">&#127942; Kelulusan per Semester (KKM 80) — Lulus vs Tidak Lulus</div>
+        <div class="chart-container"><canvas id="chartKelulusan"></canvas></div>
     </div>
 
     {{-- ══════ PERBANDINGAN MUNAQOSYAH PER TINGKAT ══════ --}}
@@ -412,6 +430,23 @@
             responsive: true, maintainAspectRatio: false,
             plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
             scales: { y: { beginAtZero: true, max: 100, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+        }
+    });
+
+    // Chart: Kelulusan per Semester (Lulus vs Tidak Lulus, KKM 80)
+    new Chart(document.getElementById('chartKelulusan'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                { label: 'Lulus (>= KKM 80)', data: @json($chartData['lulusSemester'] ?? []), backgroundColor: colors.green, borderRadius: 4 },
+                { label: 'Tidak Lulus', data: @json($chartData['tidakLulusSemester'] ?? []), backgroundColor: '#ef5350', borderRadius: 4 },
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+            scales: { y: { beginAtZero: true, ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 9 } } } }
         }
     });
 
