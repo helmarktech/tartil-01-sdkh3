@@ -1537,22 +1537,47 @@ class AdminController extends Controller
     }
 
     // ============ PENGATURAN KOP SURAT RAPOR ============
-    public function kopSuratRaporIndex()
+    public function kopSuratRaporIndex(Request $request)
     {
-        $kop = KopSuratRapor::getOrCreate(); // Ambil record terbaru, cleanup duplikat
+        $semesterId = $request->get('semester_id');
 
-        // Debug: Log semua record untuk identifikasi duplikat
-        $all = KopSuratRapor::whereNull('semester_id')->orderBy('updated_at', 'desc')->get(['id', 'sub_judul', 'updated_at']);
-        if ($all->count() > 1) {
-            \Log::warning('KopSuratRapor duplikat: '.$all->count().' record default ditemukan', $all->toArray());
+        // Daftar snapshot kop per semester (diarsip saat semester ditutup),
+        // untuk mode koreksi arsip — mis. menghapus TTD yang seharusnya
+        // memang belum ada pada semester tersebut.
+        $snapshotList = KopSuratRapor::whereNotNull('semester_id')
+            ->with('semester')
+            ->get()
+            ->sortByDesc(fn ($k) => $k->semester?->tanggal_mulai)
+            ->values();
+
+        if ($semesterId) {
+            $kop = KopSuratRapor::where('semester_id', $semesterId)->first();
+            if (! $kop) {
+                return redirect()->route('admin.kop-surat-rapor.index')
+                    ->with('error', 'Snapshot kop surat untuk semester tersebut tidak ditemukan.');
+            }
+        } else {
+            $kop = KopSuratRapor::getOrCreate(); // Ambil record terbaru, cleanup duplikat
+
+            // Debug: Log semua record untuk identifikasi duplikat
+            $all = KopSuratRapor::whereNull('semester_id')->orderBy('updated_at', 'desc')->get(['id', 'sub_judul', 'updated_at']);
+            if ($all->count() > 1) {
+                \Log::warning('KopSuratRapor duplikat: '.$all->count().' record default ditemukan', $all->toArray());
+            }
         }
 
-        return view('admin.kop-surat-rapor.index', compact('kop'));
+        return view('admin.kop-surat-rapor.index', compact('kop', 'snapshotList', 'semesterId'));
     }
 
     public function kopSuratRaporUpdate(Request $request)
     {
-        $kop = KopSuratRapor::getOrCreate(); // Ambil record default terbaru, cleanup duplikat
+        // Target: snapshot semester tertentu (mode koreksi arsip) atau default
+        $semesterId = $request->input('semester_id');
+        if ($semesterId) {
+            $kop = KopSuratRapor::where('semester_id', $semesterId)->firstOrFail();
+        } else {
+            $kop = KopSuratRapor::getOrCreate(); // Ambil record default terbaru, cleanup duplikat
+        }
 
         $validated = $request->validate([
             'judul' => 'required|max:200',
@@ -1572,6 +1597,19 @@ class AdminController extends Controller
             'stempel' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
             'ttd' => 'nullable|image|mimes:png,jpg,jpeg|max:2048',
         ]);
+
+        // Hapus gambar via checkbox (mis. TTD/stempel pada snapshot semester
+        // yang pada masanya memang belum ada). Upload baru (di bawah) menimpa
+        // penghapusan bila keduanya dikirim bersamaan.
+        foreach (['logo', 'logo_kanan', 'stempel', 'ttd'] as $gambar) {
+            if ($request->boolean('hapus_'.$gambar)) {
+                if ($kop->{$gambar.'_path'}) {
+                    Storage::disk('public')->delete($kop->{$gambar.'_path'});
+                }
+                $validated[$gambar.'_path'] = null;
+                $validated[$gambar.'_blob'] = null;
+            }
+        }
 
         // Upload logo kiri baru — simpan juga blob base64 ke DB (filesystem container
         // bersifat ephemeral; blob database permanen dan ikut snapshot tutup semester)
@@ -1626,12 +1664,17 @@ class AdminController extends Controller
         \Log::info("KopSuratRapor AFTER: id={$kop->id}, updated=".($updated ? 'true' : 'false').", sub_judul_after='".($kopAfter?->sub_judul ?? 'NULL')."'");
 
         if (! $updated) {
-            return redirect()->route('admin.kop-surat-rapor.index')
+            return redirect()->route('admin.kop-surat-rapor.index', $semesterId ? ['semester_id' => $semesterId] : [])
                 ->with('error', 'Gagal menyimpan ke database. Cek log.');
         }
 
-        return redirect()->route('admin.kop-surat-rapor.index')
-            ->with('success', 'Pengaturan kop surat rapor berhasil diperbarui. [ID:'.$kop->id.']');
+        $pesan = 'Pengaturan kop surat rapor berhasil diperbarui. [ID:'.$kop->id.']';
+        if ($semesterId) {
+            $pesan = 'Snapshot kop surat semester berhasil diperbarui. [ID:'.$kop->id.']';
+        }
+
+        return redirect()->route('admin.kop-surat-rapor.index', $semesterId ? ['semester_id' => $semesterId] : [])
+            ->with('success', $pesan);
     }
 
     // ═══════════════════════════════════════════════════════

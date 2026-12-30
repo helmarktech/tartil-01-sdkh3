@@ -54,6 +54,65 @@ class KopSuratRaporTest extends TestCase
         Storage::disk('public')->assertExists($kop->logo_kanan_path);
     }
 
+    public function test_koreksi_snapshot_semester_bisa_hapus_ttd_tanpa_mengubah_default(): void
+    {
+        Storage::fake('public');
+        $this->actingAs($this->admin);
+
+        // Kop default memakai TTD
+        $this->post(route('admin.kop-surat-rapor.update'), [
+            'judul' => 'A', 'sub_judul' => 'B', 'nama_sekolah' => 'C',
+            'ttd' => UploadedFile::fake()->image('ttd.png'),
+        ]);
+        $default = KopSuratRapor::getOrCreate();
+        $this->assertNotNull($default->ttd_path);
+
+        // Snapshot semester terlanjur ikut menyalin TTD (mis. via re-lock),
+        // padahal semester itu ditutup tanpa TTD
+        $semester = Semester::create([
+            'tahun_ajaran' => '2026/2027', 'jenis' => 'ganjil',
+            'tanggal_mulai' => '2026-07-01', 'tanggal_selesai' => '2026-12-31',
+            'is_aktif' => false, 'status' => 'ditutup', 'kkm' => 80,
+        ]);
+        $snapshot = KopSuratRapor::snapshotSemester($semester->id);
+        $this->assertNotNull($snapshot->ttd_path);
+
+        // Koreksi: hapus TTD hanya pada snapshot semester ini
+        $this->post(route('admin.kop-surat-rapor.update'), [
+            'semester_id' => $semester->id,
+            'judul' => 'A', 'sub_judul' => 'B', 'nama_sekolah' => 'C',
+            'hapus_ttd' => '1',
+        ])->assertRedirect(route('admin.kop-surat-rapor.index', ['semester_id' => $semester->id]));
+
+        $snapshot->refresh();
+        $this->assertNull($snapshot->ttd_path);
+        $this->assertNull($snapshot->ttd_blob);
+
+        // Kop default TIDAK ikut berubah
+        $this->assertNotNull(KopSuratRapor::getOrCreate()->ttd_path);
+    }
+
+    public function test_halaman_kop_menampilkan_pemilih_snapshot_semester(): void
+    {
+        $semester = Semester::create([
+            'tahun_ajaran' => '2026/2027', 'jenis' => 'ganjil',
+            'tanggal_mulai' => '2026-07-01', 'tanggal_selesai' => '2026-12-31',
+            'is_aktif' => false, 'status' => 'ditutup', 'kkm' => 80,
+        ]);
+        KopSuratRapor::snapshotSemester($semester->id);
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.kop-surat-rapor.index'))
+            ->assertOk()
+            ->assertSee('Kop Default')
+            ->assertSee('Snapshot: TA 2026/2027 - Ganjil');
+
+        $this->actingAs($this->admin)
+            ->get(route('admin.kop-surat-rapor.index', ['semester_id' => $semester->id]))
+            ->assertOk()
+            ->assertSee('Mode koreksi snapshot semester');
+    }
+
     public function test_upload_logo_kanan_baru_menghapus_file_lama(): void
     {
         Storage::fake('public');
@@ -131,8 +190,9 @@ class KopSuratRaporTest extends TestCase
         $this->assertStringNotContainsString('R2 Penilaian', $html);
         $this->assertStringContainsString('Nilai Rapor', $html);
 
-        // Nama Mu'alim hanya tampil sekali di blok TTD (dalam tanda kurung)
-        $this->assertEquals(1, substr_count($html, '(Ust. Test)'));
+        // Nama Mu'alim hanya tampil sekali di blok TTD (underline, tanpa kurung)
+        $this->assertEquals(1, substr_count($html, '<u>Ust. Test</u>'));
+        $this->assertStringNotContainsString('(Ust. Test)', $html);
 
         // Nama sekolah tampil di bawah jabatan Kepala Sekolah pada TTD
         $this->assertStringContainsString('Kepala Sekolah<br>'.$kop->nama_sekolah, $html);

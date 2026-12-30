@@ -42,8 +42,34 @@
         {{-- Form Pengaturan --}}
         <div class="card-tartil" style="padding: 24px;">
             <h3 style="font-size: 16px; margin: 0 0 20px; color: var(--text-primary); font-weight: 600;">Edit Kop Surat <span style="font-size:11px;color:#a3a3a3;font-weight:400;">(ID: {{ $kop->id }})</span></h3>
+
+            @if(($snapshotList ?? collect())->isNotEmpty())
+            <div style="margin-bottom: 16px;">
+                <label class="form-label">Edit Untuk</label>
+                <form method="GET" action="{{ route('admin.kop-surat-rapor.index') }}">
+                    <select name="semester_id" class="form-input" onchange="this.form.submit()" style="width: 100%;">
+                        <option value="">Kop Default (dipakai semester berjalan & berikutnya)</option>
+                        @foreach($snapshotList as $snap)
+                        <option value="{{ $snap->semester_id }}" @selected((string)($semesterId ?? '') === (string)$snap->semester_id)>
+                            Snapshot: {{ $snap->semester?->nama ?? 'Semester #'.$snap->semester_id }} (terkunci)
+                        </option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+            @endif
+
+            @if($semesterId)
+            <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; color: #856404; font-size: 12px;">
+                <strong>Mode koreksi snapshot semester.</strong> Perubahan hanya memengaruhi arsip kop semester ini (rapor semester yang sudah ditutup), bukan kop default.
+            </div>
+            @endif
+
             <form method="POST" action="{{ route('admin.kop-surat-rapor.update') }}" enctype="multipart/form-data">
                 @csrf
+                @if($semesterId)
+                <input type="hidden" name="semester_id" value="{{ $semesterId }}">
+                @endif
 
                 <div style="display: grid; gap: 16px;">
                     {{-- Logo Kiri --}}
@@ -61,6 +87,11 @@
                         </div>
                         @endif
                         <input type="file" name="logo" class="form-input" accept="image/png,image/jpg,image/jpeg" style="width: 100%;">
+                        @if($kop->logo_path)
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #991b1b; margin-top: 6px; cursor: pointer;">
+                            <input type="checkbox" name="hapus_logo" value="1"> Hapus logo ini
+                        </label>
+                        @endif
                         <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Logo di sisi kiri kop surat. Format: PNG, JPG, JPEG. Maksimal 2MB. Kosongkan jika tidak ingin mengganti.</p>
                     </div>
 
@@ -79,6 +110,11 @@
                         </div>
                         @endif
                         <input type="file" name="logo_kanan" class="form-input" accept="image/png,image/jpg,image/jpeg" style="width: 100%;">
+                        @if($kop->logo_kanan_path)
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #991b1b; margin-top: 6px; cursor: pointer;">
+                            <input type="checkbox" name="hapus_logo_kanan" value="1"> Hapus logo ini
+                        </label>
+                        @endif
                         <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Logo di sisi kanan kop surat (opsional). Format: PNG, JPG, JPEG. Maksimal 2MB. Kosongkan jika tidak ingin mengganti.</p>
                     </div>
 
@@ -97,6 +133,11 @@
                         </div>
                         @endif
                         <input type="file" name="stempel" class="form-input" accept="image/png,image/jpg,image/jpeg" style="width: 100%;">
+                        @if($kop->stempel_path)
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #991b1b; margin-top: 6px; cursor: pointer;">
+                            <input type="checkbox" name="hapus_stempel" value="1"> Hapus stempel ini
+                        </label>
+                        @endif
                         <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Format: PNG dengan background transparan. Maksimal 2MB.</p>
                     </div>
 
@@ -115,6 +156,11 @@
                         </div>
                         @endif
                         <input type="file" name="ttd" class="form-input" accept="image/png,image/jpg,image/jpeg" style="width: 100%;">
+                        @if($kop->ttd_path)
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #991b1b; margin-top: 6px; cursor: pointer;">
+                            <input type="checkbox" name="hapus_ttd" value="1"> Hapus tanda tangan ini
+                        </label>
+                        @endif
                         <p style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Format: PNG dengan background transparan. Maksimal 2MB.</p>
                     </div>
 

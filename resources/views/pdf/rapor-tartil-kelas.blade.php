@@ -60,7 +60,8 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 .ttd-spacer { height: 15px; }
 .ttd-table { width: 100%; border-collapse: collapse; }
 .ttd-table td { width: 50%; text-align: center; vertical-align: top; font-size: 11px; padding: 0 15px; border: none; }
-.ttd-jabatan { margin-bottom: 62px; line-height: 1.6; }
+.ttd-jabatan { margin-bottom: 0; line-height: 1.6; }
+.ttd-space { height: 62px; }
 .ttd-nama { font-weight: 700; }
 .ttd-nip { font-size: 10px; color: #666; margin-top: 2px; }
 
@@ -229,18 +230,19 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
     <tr>
         <td>
             <div class="ttd-jabatan"><br>Mu'alim</div>
-            <div class="ttd-nama">({{ $kelas->guru->nama ?? '........................' }})</div>
+            <div class="ttd-space"></div>
+            <div class="ttd-nama"><u>{{ $kelas->guru->nama ?? '........................' }}</u></div>
         </td>
         <td style="position: relative;">
             @if($kop->stempel_base64)
             <img src="{{ $kop->stempel_base64 }}" style="position: absolute; top: -10px; right: 10px; height: 70px; width: auto; opacity: 0.7; z-index: 1;">
             @endif
             <div class="ttd-jabatan">Kepala Sekolah<br>{{ $kop->nama_sekolah ?? '' }}</div>
-            @if($kop->ttd_base64)
-            <img src="{{ $kop->ttd_base64 }}" style="height: 35px; width: auto; margin: 2px 0;">
-            @else
-            <div style="height: 20px;"></div>
-            @endif
+            <div class="ttd-space">
+                @if($kop->ttd_base64)
+                <img src="{{ $kop->ttd_base64 }}" style="height: 55px; width: auto; margin-top: 5px;">
+                @endif
+            </div>
             <div class="ttd-nama"><u>{{ $kop->kepala_sekolah ?? '........................' }}</u></div>
             @if($kop->nip_kepala_sekolah && $kop->nip_kepala_sekolah !== '-')
             <div class="ttd-nip">NIP. {{ $kop->nip_kepala_sekolah }}</div>
