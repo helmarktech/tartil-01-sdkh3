@@ -95,7 +95,10 @@ class RaporController extends Controller
 
         $pdf = Pdf::loadView('pdf.rapor-siswa', compact('siswa', 'kelas', 'semester', 'rapor', 'kop'))
             ->setPaper('A4', 'portrait');
-        $filename = "Rapor_{$siswa->nis}_{$semester->tahun_ajaran}_{$semester->jenis}.pdf";
+        // tahun_ajaran mengandung "/" (mis. 2026/2027) — dilarang dalam nama
+        // file Content-Disposition; ganti agar tidak 500 saat stream.
+        $taSafe = str_replace('/', '-', $semester->tahun_ajaran);
+        $filename = "Rapor_{$siswa->nis}_{$taSafe}_{$semester->jenis}.pdf";
 
         return $pdf->stream($filename);
     }
