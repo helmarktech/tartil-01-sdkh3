@@ -1819,7 +1819,8 @@ class AdminController extends Controller
 
     /**
      * Export Excel audit semester (rekap semua siswa).
-     * Multi-sheet: Ringkasan, Munaqosyah, Penilaian, Siswa per Kelas.
+     * Multi-sheet: Ringkasan, Munaqosyah, Penilaian, Siswa per Kelas Reguler,
+     * Siswa per Kelas Tartil.
      */
     public function auditSemesterExportExcel(Semester $semester)
     {
@@ -2018,6 +2019,46 @@ class AdminController extends Controller
             $sheet4->getColumnDimension($col)->setAutoSize(true);
         }
 
+        // ══════ SHEET 5: SISWA PER KELAS TARTIL ══════
+        $sheet5 = $spreadsheet->createSheet();
+        $sheet5->setTitle('Siswa per Kelas Tartil');
+        $sheet5->setCellValue('A1', 'SISWA PER KELAS TARTIL');
+        $sheet5->getStyle('A1')->applyFromArray($styleGreen);
+
+        $r = 3;
+        foreach ($rekapData['siswaPerKelasTartil'] ?? [] as $kelasTartilNama => $siswaKelas) {
+            $sheet5->setCellValue("A{$r}", $kelasTartilNama.' - '.count($siswaKelas).' siswa');
+            $sheet5->getStyle("A{$r}")->applyFromArray(['font' => ['bold' => true, 'size' => 11, 'color' => ['rgb' => '0c8a5f']]]);
+            $sheet5->mergeCells("A{$r}:J{$r}");
+            $r++;
+
+            $headers = ['No', 'NIS', 'Nama', 'Kelas Reguler', 'R2 Harian (info)', 'R2 Penilaian', 'Nilai Rapor', 'Mengaji (hari)', 'B/C/K', 'Munaqosyah'];
+            foreach ($headers as $i => $h) {
+                $col = chr(65 + $i);
+                $sheet5->setCellValue("{$col}{$r}", $h);
+                $sheet5->getStyle("{$col}{$r}")->applyFromArray($styleHeader);
+            }
+            $r++;
+
+            foreach ($siswaKelas as $i => $d) {
+                $sheet5->setCellValue("A{$r}", $i + 1);
+                $sheet5->setCellValue("B{$r}", $d['siswa']->nis);
+                $sheet5->setCellValue("C{$r}", $d['siswa']->nama);
+                $sheet5->setCellValue("D{$r}", $d['kelasReguler']);
+                $sheet5->setCellValue("E{$r}", $d['r2Harian']);
+                $sheet5->setCellValue("F{$r}", $d['r2Penilaian']);
+                $sheet5->setCellValue("G{$r}", $d['r2Akhir']);
+                $sheet5->setCellValue("H{$r}", $d['totalHari']);
+                $sheet5->setCellValue("I{$r}", "{$d['countB']}/{$d['countC']}/{$d['countK']}");
+                $sheet5->setCellValue("J{$r}", $d['munaqosyahStatus']);
+                $r++;
+            }
+            $r += 2;
+        }
+        foreach (range('A', 'J') as $col) {
+            $sheet5->getColumnDimension($col)->setAutoSize(true);
+        }
+
         $writer = new Xlsx($spreadsheet);
         $taSafe = str_replace('/', '-', $semester->tahun_ajaran);
         $filename = "Audit_{$taSafe}_{$semester->jenis}_{$semester->id}.xlsx";
@@ -2038,6 +2079,7 @@ class AdminController extends Controller
         // ════════════════════════════════════════════
         $siswaList = [];
         $siswaPerKelasReguler = [];
+        $siswaPerKelasTartil = [];
         $totalR2Akhir = 0;
         $totalMengaji = 0;
         $countSiswa = 0;
@@ -2088,6 +2130,12 @@ class AdminController extends Controller
                 $siswaPerKelasReguler[$kelasRegulerNama] = [];
             }
             $siswaPerKelasReguler[$kelasRegulerNama][] = $item;
+
+            // Kelompokkan per kelas tartil
+            if (! isset($siswaPerKelasTartil[$kelasTartilNama])) {
+                $siswaPerKelasTartil[$kelasTartilNama] = [];
+            }
+            $siswaPerKelasTartil[$kelasTartilNama][] = $item;
 
             $totalR2Akhir += $r2Akhir;
             $totalMengaji += $totalHari;
@@ -2188,6 +2236,7 @@ class AdminController extends Controller
             'rataMengaji' => $countSiswa > 0 ? round($totalMengaji / $countSiswa, 2) : 0,
             'siswaList' => $siswaList,
             'siswaPerKelasReguler' => $siswaPerKelasReguler,
+            'siswaPerKelasTartil' => $siswaPerKelasTartil,
             'munaqosyahList' => $munaqosyahList,
             'penilaianList' => $penilaianList,
         ];

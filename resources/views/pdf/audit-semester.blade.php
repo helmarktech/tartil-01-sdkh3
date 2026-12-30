@@ -181,6 +181,48 @@
         @endforeach
     @endif
 
+    <div class="page-break"></div>
+
+    {{-- SISWA PER KELAS TARTIL --}}
+    @if(!empty($rekapData['siswaPerKelasTartil']))
+        <h2>&#128156; SISWA PER KELAS TARTIL</h2>
+        @foreach($rekapData['siswaPerKelasTartil'] as $kelasTartilNama => $siswaKelas)
+            <div class="kelas-header">{{ $kelasTartilNama }} &mdash; {{ count($siswaKelas) }} siswa</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:4%">No</th>
+                        <th style="width:8%">NIS</th>
+                        <th style="width:18%">Nama</th>
+                        <th style="width:10%">Kelas Reguler</th>
+                        <th style="width:7%" class="text-center">R2 Harian (info)</th>
+                        <th style="width:7%" class="text-center">R2 Penilaian</th>
+                        <th style="width:7%" class="text-center">Nilai Rapor</th>
+                        <th style="width:7%" class="text-center">Mengaji</th>
+                        <th style="width:7%" class="text-center">B/C/K</th>
+                        <th style="width:10%">Munaqosyah</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($siswaKelas as $i => $d)
+                        <tr>
+                            <td class="text-center">{{ $i + 1 }}</td>
+                            <td>{{ $d['siswa']->nis }}</td>
+                            <td>{{ $d['siswa']->nama }}</td>
+                            <td>{{ $d['kelasReguler'] }}</td>
+                            <td class="text-center">{{ $d['r2Harian'] }}</td>
+                            <td class="text-center">{{ $d['r2Penilaian'] }}</td>
+                            <td class="text-center"><strong>{{ $d['r2Akhir'] }}</strong></td>
+                            <td class="text-center">{{ $d['totalHari'] }}</td>
+                            <td class="text-center">{{ $d['countB'] }}/{{ $d['countC'] }}/{{ $d['countK'] }}</td>
+                            <td>{{ $d['munaqosyahStatus'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endforeach
+    @endif
+
     {{-- FOOTER --}}
     <div class="footer">
         <p><strong>Dokumen ini adalah track record {{ $semester->status === 'ditutup' ? 'terkunci' : 'real-time' }} yang {{ $semester->status === 'ditutup' ? 'tidak dapat diubah' : 'dapat berubah' }}.</strong></p>

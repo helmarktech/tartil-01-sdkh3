@@ -500,6 +500,40 @@
         </div>
     </div>
 
+    {{-- CARD: SISWA PER KELAS TARTIL --}}
+    <div class="audit-detail-card">
+        <div class="audit-detail-header" onclick="toggleDetail('siswa-tartil')">
+            <div class="audit-detail-title">&#128156; Siswa per Kelas Tartil <span class="audit-detail-badge">{{ count($rekapData['siswaPerKelasTartil'] ?? []) }} kelas</span></div>
+            <span class="toggle-icon" id="icon-siswa-tartil">&#9660;</span>
+        </div>
+        <div class="audit-detail-body" id="body-siswa-tartil">
+            @if(!empty($rekapData['siswaPerKelasTartil']))
+                @foreach($rekapData['siswaPerKelasTartil'] as $kelasTartilNama => $siswaKelas)
+                    <div class="kelas-card">
+                        <div class="kelas-header" onclick="toggleKelas('{{ md5('tartil-'.$kelasTartilNama) }}')">
+                            <span>{{ $kelasTartilNama }}</span>
+                            <span style="font-size: 11px; background: rgba(255,255,255,0.5); padding: 2px 10px; border-radius: 10px;">{{ count($siswaKelas) }} siswa</span>
+                        </div>
+                        <div class="kelas-body" id="kelas-{{ md5('tartil-'.$kelasTartilNama) }}">
+                            <div class="table-responsive">
+                                <table class="table-tartil" style="font-size: 12px;">
+                                    <thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas Reguler</th><th>R2 Harian (info)</th><th>R2 Penilaian</th><th>Nilai Rapor</th><th>Mengaji</th><th>B/C/K</th><th>Munaqosyah</th></tr></thead>
+                                    <tbody>
+                                        @foreach($siswaKelas as $i => $d)
+                                            <tr><td>{{ $i + 1 }}</td><td>{{ $d['siswa']->nis }}</td><td>{{ $d['siswa']->nama }}</td><td>{{ $d['kelasReguler'] }}</td><td>{{ $d['r2Harian'] }}</td><td>{{ $d['r2Penilaian'] }}</td><td><strong>{{ $d['r2Akhir'] }}</strong></td><td>{{ $d['totalHari'] }} hari</td><td>{{ $d['countB'] }}/{{ $d['countC'] }}/{{ $d['countK'] }}</td><td>{{ $d['munaqosyahStatus'] }}</td></tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
+            @else
+                <div class="empty-state">Tidak ada data siswa</div>
+            @endif
+        </div>
+    </div>
+
     @if($selectedSemester->status !== 'ditutup')
         <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 10px; padding: 14px 20px; margin-bottom: 32px; color: #856404; font-size: 13px;">
             <strong>&#9888; Perhatian:</strong> Semester ini belum ditutup. Data di atas adalah real-time, bukan snapshot terkunci.
