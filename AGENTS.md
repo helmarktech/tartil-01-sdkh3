@@ -484,7 +484,7 @@ Saat semester ditutup, sistem dapat membuat snapshot di tabel berikut (data asli
 7. Jalankan build: `npm install && npm run build` (file entry Vite sudah tersedia).
 8. Cache config, route, view: `php artisan config:cache`, `php artisan route:cache`, `php artisan view:cache`.
 9. Atur queue worker jika menggunakan queue untuk PDF/R2: `php artisan queue:work`.
-10. **Wajib: queue worker aktif.** Proses tutup semester berjalan via background job (`App\Jobs\ProsesTutupSemesterJob`) agar tidak kena gateway timeout. `QUEUE_CONNECTION=database` sudah terkonfigurasi — jalankan `php artisan queue:work` (atau aktifkan Queue Worker di dashboard Laravel Cloud). Tanpa worker, tutup semester tidak akan pernah selesai (job menumpuk di tabel `jobs`).
+10. **Wajib: queue worker aktif.** Proses tutup semester berjalan via background job (`App\Jobs\ProsesTutupSemesterJob`) agar tidak kena gateway timeout; aktivasi semester juga via background job (`App\Jobs\ProsesAktivasiSemesterJob`, mengirim notifikasi ke admin saat selesai). `QUEUE_CONNECTION=database` sudah terkonfigurasi — jalankan `php artisan queue:work` (atau aktifkan Queue Worker di dashboard Laravel Cloud). Tanpa worker, tutup/aktivasi semester tidak akan pernah selesai (job menumpuk di tabel `jobs`).
 
 ### PWA & Push Notification
 

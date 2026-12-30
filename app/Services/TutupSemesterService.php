@@ -206,8 +206,10 @@ class TutupSemesterService
      *
      * @return array{kelas: int, siswa: int}
      */
-    public function refreshSnapshot(Semester $semester): array
+    public function refreshSnapshot(Semester $semester, ?string $keterangan = null): array
     {
+        $keterangan ??= "Snapshot refresh {$semester->nama}";
+
         SemesterKelas::where('semester_id', $semester->id)->delete();
         SemesterSiswa::where('semester_id', $semester->id)->delete();
 
@@ -218,7 +220,7 @@ class TutupSemesterService
                 'semester_id' => $semester->id,
                 'kelas_id' => $k->id,
                 'jumlah_siswa' => Siswa::where('kelas_tartil_id', $k->id)->where('status', 'aktif')->count(),
-                'keterangan' => "Snapshot refresh {$semester->nama}",
+                'keterangan' => $keterangan,
                 'created_at' => $now,
                 'updated_at' => $now,
             ])->all();
@@ -234,7 +236,7 @@ class TutupSemesterService
                 'kelas_id' => $s->kelas_tartil_id,
                 'kelas_reguler_id' => $s->kelas_reguler_id,
                 'status_siswa' => 'aktif',
-                'keterangan' => "Snapshot refresh {$semester->nama}",
+                'keterangan' => $keterangan,
                 'created_at' => $now,
                 'updated_at' => $now,
             ])->all();

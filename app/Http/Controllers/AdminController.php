@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\StatistikTahunanExport;
+use App\Jobs\ProsesAktivasiSemesterJob;
 use App\Jobs\ProsesTutupSemesterJob;
 use App\Models\Guru;
 use App\Models\GuruReguler;
@@ -411,55 +412,30 @@ class AdminController extends Controller
 
     public function semesterAktifkan(Semester $semester)
     {
+        $userId = auth()->id();
+
         if ($semester->status == 'ditutup') {
             return back()->with('error', 'Semester sudah ditutup dan tidak dapat diaktifkan.');
         }
 
-        // Nonaktifkan semester lain yang sedang aktif
-        Semester::where('is_aktif', true)->update(['is_aktif' => false, 'status' => 'nonaktif']);
-        $semester->update(['is_aktif' => true, 'status' => 'aktif']);
-
-        // === TANDAI GURU LAMA: guru pengampu semester sebelumnya ===
-        // Disalin dari guru saat ini SEBELUM ada perubahan penempatan untuk
-        // semester baru, agar perbandingan guru lama ↔ guru baru mudah terlihat.
-        Kelas::where('status', 'aktif')->get()->each(
-            fn ($k) => $k->update(['guru_lama_id' => $k->guru_id])
-        );
-        KelasReguler::where('is_aktif', true)->get()->each(
-            fn ($k) => $k->update(['guru_lama_id' => $k->guru_pengampu_id])
-        );
-
-        // === SNAPSHOT DATA KE SEMESTER YANG DIAKTIFKAN ===
-        // Hapus snapshot lama untuk semester ini agar tidak duplikat
-        SemesterKelas::where('semester_id', $semester->id)->delete();
-        SemesterSiswa::where('semester_id', $semester->id)->delete();
-
-        // Snapshot kelas tartil aktif + jumlah siswa
-        $kelasTartil = Kelas::where('status', 'aktif')->get();
-        foreach ($kelasTartil as $k) {
-            $jumlah = Siswa::where('kelas_tartil_id', $k->id)->where('status', 'aktif')->count();
-            SemesterKelas::create([
-                'semester_id' => $semester->id,
-                'kelas_id' => $k->id,
-                'jumlah_siswa' => $jumlah,
-                'keterangan' => "Snapshot aktifkan {$semester->nama}",
-            ]);
+        // Dedup: hanya satu aktivasi yang boleh berjalan (30 menit terakhir).
+        $diprosesAt = SemesterAuditLog::where('tipe', 'aktivasi')->where('aksi', 'diproses')->max('created_at');
+        $selesaiAt = SemesterAuditLog::where('tipe', 'aktivasi')->where('aksi', 'selesai')->max('created_at');
+        if ($diprosesAt && (! $selesaiAt || $diprosesAt > $selesaiAt)
+            && Carbon::parse($diprosesAt)->gt(now()->subMinutes(30))) {
+            return back()->with('error',
+                'Ada aktivasi semester yang sedang diproses di latar belakang. Mohon tunggu beberapa menit.');
         }
 
-        // Snapshot siswa aktif beserta kelas reguler & tartil mereka
-        $siswaAktif = Siswa::where('status', 'aktif')->get();
-        foreach ($siswaAktif as $s) {
-            SemesterSiswa::create([
-                'semester_id' => $semester->id,
-                'siswa_id' => $s->id,
-                'kelas_id' => $s->kelas_tartil_id,
-                'kelas_reguler_id' => $s->kelas_reguler_id,
-                'status_siswa' => 'aktif',
-                'keterangan' => "Snapshot aktifkan {$semester->nama}",
-            ]);
-        }
+        // Aktivasi (tanda guru lama + bangun ulang snapshot roster) berjalan di
+        // latar belakang via queue; notifikasi dikirim ke admin saat selesai.
+        SemesterAuditLog::log($semester, 'aktivasi', 'diproses', 0, [], $userId);
+        ProsesAktivasiSemesterJob::dispatch($semester->id, $userId);
 
-        return back()->with('success', 'Semester '.$semester->nama.' diaktifkan. Data rekap: '.$kelasTartil->count().' kelas, '.$siswaAktif->count().' siswa.');
+        return back()->with('success',
+            "Proses aktivasi {$semester->nama} dimulai di latar belakang. "
+            .'Guru semester sebelumnya akan ditandai sebagai guru lama, dan Anda akan '
+            .'menerima notifikasi saat aktivasi berhasil.');
     }
 
     /**
