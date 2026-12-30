@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\GuruTartil;
+use App\Models\IndikatorPenilaian;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
 use App\Models\KopSuratRapor;
+use App\Models\PenilaianRaporInternal;
+use App\Models\PenilaianRaporNilai;
 use App\Models\RekapR2Akhir;
 use App\Models\Semester;
 use App\Models\Siswa;
@@ -55,6 +58,16 @@ class RaporSiswaTest extends TestCase
             'siswa_id' => $siswa->id, 'r2_harian' => 90, 'r2_penilaian' => 85,
             'r2_akhir' => 85, 'is_lulus' => true,
             'jumlah_indikator' => 3, 'jumlah_terisi' => 3, 'last_calculated' => now(),
+        ]);
+        $penilaian = PenilaianRaporInternal::create([
+            'nama' => 'Penilaian Ganjil', 'semester_id' => $semesterDitutup->id, 'status' => 'selesai',
+        ]);
+        $indikator = IndikatorPenilaian::create([
+            'jenis_kelas' => 'BQ 1', 'nama_indikator' => 'Tajwid', 'urutan' => 1,
+        ]);
+        PenilaianRaporNilai::create([
+            'penilaian_id' => $penilaian->id, 'siswa_id' => $siswa->id,
+            'indikator_penilaian_id' => $indikator->id, 'nilai' => 85,
         ]);
         KopSuratRapor::create([
             'judul' => 'LAPORAN HASIL BELAJAR', 'sub_judul' => 'Program Tartil',

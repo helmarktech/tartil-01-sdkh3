@@ -192,16 +192,20 @@ class KopSuratRaporTest extends TestCase
     {
         [$siswa, $kelas, $semester] = $this->buatSiswaKelasSemester();
         $kop = KopSuratRapor::nullSafe();
-        $rapor = [
+        // Rapor siswa memakai template yang sama dengan rapor admin
+        $penilaian = (object) ['semester' => $semester];
+        $rekap = [
+            'is_mutasi' => false,
+            'tanggal_masuk_kelas_tartil' => null,
+            'nilai_per_indikator' => [],
             'r2_harian' => 0,
             'r2_penilaian' => 80,
             'jumlah_terisi' => 3,
             'jumlah_indikator' => 4,
             'r2_akhir' => 80,
-            'predikat' => 'Baik',
         ];
 
-        $html = view('pdf.rapor-siswa', compact('siswa', 'kelas', 'semester', 'rapor', 'kop'))->render();
+        $html = view('pdf.rapor-tartil', compact('siswa', 'penilaian', 'kelas', 'kop', 'rekap'))->render();
 
         $this->assertStringContainsString("Mu'alim", $html);
         $this->assertStringContainsString('Kepala Sekolah', $html);

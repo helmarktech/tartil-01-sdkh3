@@ -206,9 +206,9 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
     </div>
 </div>
 
-{{-- Keputusan --}}
+{{-- Keputusan (ambang = KKM semester, terkunci saat tutup semester) --}}
 <div class="keputusan">
-    @if($rekap['r2_akhir'] >= 80)
+    @if($rekap['r2_akhir'] >= ($penilaian->semester->kkm ?? 80))
     Berdasarkan hasil penilaian harian dan munaqosyah pada semester {{ $penilaian->semester->label_kalimat ?? '-' }}, Ananda {{ $siswa->nama }} dinyatakan <strong>berhak melanjutkan pembelajaran pada jenjang pembelajaran tartil berikutnya untuk peningkatan pembelajaran siswa</strong>.
     @else
     Berdasarkan hasil penilaian harian dan munaqosyah pada semester {{ $penilaian->semester->label_kalimat ?? '-' }}, Ananda {{ $siswa->nama }} dinyatakan <strong>tetap melanjutkan pembelajaran pada jenjang pembelajaran tartil yang sama untuk pemantapan</strong>.

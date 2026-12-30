@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HafalanTahfidz;
+use App\Models\IndikatorPenilaian;
 use App\Models\Kelas;
 use App\Models\KopSuratRapor;
+use App\Models\PenilaianRaporInternal;
 use App\Models\PenilaianRaporNilai;
 use App\Models\RekapR2Akhir;
 use App\Models\Semester;
@@ -14,52 +17,12 @@ use Illuminate\Http\Request;
 class RaporController extends Controller
 {
     /**
-     * Ambil data rapor siswa dari data yang DI-LOCK (rekap_r2_akhirs).
-     * TIDAK ADA perhitungan ulang. TIDAK ADA fallback.
-     * Jika guru tidak mengisi → nilai 0.
-     */
-    private function ambilDataRapor($siswa, $kelasId, $semesterId)
-    {
-        $rekap = RekapR2Akhir::where('siswa_id', $siswa->id)
-            ->where('semester_id', $semesterId)
-            ->where('kelas_id', $kelasId)
-            ->first();
-
-        if ($rekap) {
-            return [
-                'siswa' => $siswa,
-                'r2_harian' => $rekap->r2_harian ?? 0,
-                'r2_penilaian' => $rekap->r2_penilaian ?? 0,
-                'r2_akhir' => $rekap->r2_akhir ?? 0,
-                'jumlah_indikator' => $rekap->jumlah_indikator ?? 0,
-                'jumlah_terisi' => $rekap->jumlah_terisi ?? 0,
-                'predikat' => $this->predikatR2($rekap->r2_akhir ?? 0),
-                'semester_id' => $semesterId,
-            ];
-        }
-
-        // Jika tidak ada rekap → semua nilai 0 (guru tidak mengisi / tidak dihitung)
-        return [
-            'siswa' => $siswa,
-            'r2_harian' => 0,
-            'r2_penilaian' => 0,
-            'r2_akhir' => 0,
-            'jumlah_indikator' => 0,
-            'jumlah_terisi' => 0,
-            'predikat' => $this->predikatR2(0),
-            'semester_id' => $semesterId,
-        ];
-    }
-
-    private function predikatR2($nilai)
-    {
-        // Skala predikat seragam dengan rapor PDF internal
-        return PenilaianRaporNilai::predikat($nilai);
-    }
-
-    /**
      * Cetak rapor untuk siswa yang sedang login (guard: siswa).
      * Hanya semester yang sudah DITUTUP.
+     *
+     * Template SAMA dengan rapor admin (pdf.rapor-tartil); nilai total
+     * diambil dari snapshot terkunci (rekap_r2_akhirs), rincian per
+     * indikator dari penilaian internal semester tersebut.
      */
     public function pdfRaporSiswaSendiri(Request $request)
     {
@@ -85,15 +48,30 @@ class RaporController extends Controller
                 ->with('error', 'Rapor hanya tersedia setelah semester ditutup oleh admin.');
         }
 
-        $kelas = Kelas::with('guru')->find($siswa->kelas_tartil_id);
+        // Kelas siswa PADA SEMESTER TERSEBUT: dari snapshot R2 (kelas tempat
+        // nilai di-lock), fallback ke kelas saat ini.
+        $rekapR2 = RekapR2Akhir::where('siswa_id', $siswa->id)
+            ->where('semester_id', $semester->id)
+            ->orderByDesc('id')
+            ->first();
+
+        $kelas = Kelas::with('guru')->find($rekapR2?->kelas_id ?? $siswa->kelas_tartil_id);
         if (! $kelas) {
             return redirect()->route('siswa.nilai')->with('error', 'Data kelas tartil tidak ditemukan.');
         }
 
-        $rapor = $this->ambilDataRapor($siswa, $siswa->kelas_tartil_id, $semester->id);
+        // Penilaian semester ini (status apa pun — semester ditutup = 'selesai')
+        $penilaian = PenilaianRaporInternal::where('semester_id', $semester->id)
+            ->orderByDesc('id')
+            ->first();
+        if (! $penilaian) {
+            return redirect()->route('siswa.nilai')->with('error', 'Data penilaian semester ini tidak ditemukan.');
+        }
+
+        $rekap = $this->bangunRekapSnapshot($siswa, $kelas, $semester, $penilaian, $rekapR2);
         $kop = KopSuratRapor::untukSemester($semester->id);
 
-        $pdf = Pdf::loadView('pdf.rapor-siswa', compact('siswa', 'kelas', 'semester', 'rapor', 'kop'))
+        $pdf = Pdf::loadView('pdf.rapor-tartil', compact('siswa', 'penilaian', 'kelas', 'kop', 'rekap'))
             ->setPaper('A4', 'portrait');
         // tahun_ajaran mengandung "/" (mis. 2026/2027) — dilarang dalam nama
         // file Content-Disposition; ganti agar tidak 500 saat stream.
@@ -101,5 +79,51 @@ class RaporController extends Controller
         $filename = "Rapor_{$siswa->nis}_{$taSafe}_{$semester->jenis}.pdf";
 
         return $pdf->stream($filename);
+    }
+
+    /**
+     * Bangun struktur rekap yang sama dengan rapor admin (template
+     * pdf.rapor-tartil): nilai total dari SNAPSHOT TERKUNCI
+     * (rekap_r2_akhirs), rincian per indikator dari penilaian internal.
+     */
+    private function bangunRekapSnapshot(
+        Siswa $siswa,
+        Kelas $kelas,
+        Semester $semester,
+        PenilaianRaporInternal $penilaian,
+        ?RekapR2Akhir $rekapR2,
+    ): array {
+        $indikators = IndikatorPenilaian::byJenis($kelas->jenis);
+        $nilaiRows = PenilaianRaporNilai::where('penilaian_id', $penilaian->id)
+            ->where('siswa_id', $siswa->id)
+            ->whereIn('indikator_penilaian_id', $indikators->pluck('id'))
+            ->whereNotNull('nilai')
+            ->pluck('nilai', 'indikator_penilaian_id');
+
+        $nilaiPerIndikator = [];
+        foreach ($indikators as $ind) {
+            $nilaiPerIndikator[$ind->id] = [
+                'nama' => $ind->nama_indikator,
+                'nilai' => $nilaiRows[$ind->id] ?? null,
+            ];
+        }
+
+        $rekap = [
+            'nilai_per_indikator' => $nilaiPerIndikator,
+            'r2_penilaian' => $rekapR2?->r2_penilaian ?? 0,
+            'r2_harian' => $rekapR2?->r2_harian ?? 0,
+            'r2_akhir' => $rekapR2?->r2_akhir ?? 0,
+            'jumlah_indikator' => $rekapR2?->jumlah_indikator ?? $indikators->count(),
+            'jumlah_terisi' => $rekapR2?->jumlah_terisi ?? 0,
+            'is_mutasi' => $rekapR2?->is_mutasi ?? $siswa->isMutasi,
+            'tanggal_masuk_kelas_tartil' => $siswa->tanggal_masuk_kelas_tartil,
+        ];
+
+        // Sama seperti lampirkanCapaianHafalan pada rapor admin
+        $rekap['capaian_hafalan'] = $kelas->tampil_capaian_hafalan
+            ? HafalanTahfidz::capaianHafalPerJuzSemester($siswa->id, $semester)
+            : null;
+
+        return $rekap;
     }
 }
