@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\StatistikTahunanExport;
+use App\Jobs\ProsesTutupSemesterJob;
 use App\Models\Guru;
 use App\Models\GuruReguler;
 use App\Models\HafalanTahfidz;
@@ -20,7 +21,6 @@ use App\Models\RekapJurnalSemester;
 use App\Models\RekapMunaqosyahSemester;
 use App\Models\RekapR2Akhir;
 use App\Models\RekapRiwayatSemester;
-use App\Models\RekapTahfidzSemester;
 use App\Models\RiwayatMutasi;
 use App\Models\Semester;
 use App\Models\SemesterAuditLog;
@@ -32,6 +32,7 @@ use App\Models\UjianMunaqosyah;
 use App\Models\User;
 use App\Services\JurnalSiswaService;
 use App\Services\RekapPengisianJurnal;
+use App\Services\TutupSemesterService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -461,36 +462,9 @@ class AdminController extends Controller
             return back()->with('error', 'Semester sudah ditutup. Snapshot tidak dapat diubah.');
         }
 
-        // Hapus snapshot lama
-        SemesterKelas::where('semester_id', $semester->id)->delete();
-        SemesterSiswa::where('semester_id', $semester->id)->delete();
+        $count = app(TutupSemesterService::class)->refreshSnapshot($semester);
 
-        // Snapshot ulang kelas tartil aktif + jumlah siswa
-        $kelasTartil = Kelas::where('status', 'aktif')->get();
-        foreach ($kelasTartil as $k) {
-            $jumlah = Siswa::where('kelas_tartil_id', $k->id)->where('status', 'aktif')->count();
-            SemesterKelas::create([
-                'semester_id' => $semester->id,
-                'kelas_id' => $k->id,
-                'jumlah_siswa' => $jumlah,
-                'keterangan' => "Snapshot refresh {$semester->nama}",
-            ]);
-        }
-
-        // Snapshot ulang siswa aktif beserta kelas reguler & tartil mereka
-        $siswaAktif = Siswa::where('status', 'aktif')->get();
-        foreach ($siswaAktif as $s) {
-            SemesterSiswa::create([
-                'semester_id' => $semester->id,
-                'siswa_id' => $s->id,
-                'kelas_id' => $s->kelas_tartil_id,
-                'kelas_reguler_id' => $s->kelas_reguler_id,
-                'status_siswa' => 'aktif',
-                'keterangan' => "Snapshot refresh {$semester->nama}",
-            ]);
-        }
-
-        return back()->with('success', 'Snapshot '.$semester->nama.' di-refresh. Kelas: '.$kelasTartil->count().', Siswa: '.$siswaAktif->count().'.');
+        return back()->with('success', 'Snapshot '.$semester->nama.' di-refresh. Kelas: '.$count['kelas'].', Siswa: '.$count['siswa'].'.');
     }
 
     // ============ MUNAQOSYAH: APPROVAL PENDAFTARAN ============
@@ -1430,192 +1404,34 @@ class AdminController extends Controller
     public function semesterTutup(Semester $semester)
     {
         $userId = auth()->id();
-        $logDetails = [];
 
-        // Refresh snapshot kelas & siswa agar data tutup semester selalu akurat
-        if ($semester->status !== 'ditutup') {
-            $this->semesterRefreshSnapshot($semester);
+        if ($semester->status === 'ditutup') {
+            return back()->with('error', "Semester {$semester->nama} sudah ditutup.");
         }
 
-        // ════════════════════════════════════════════
-        // STEP 1: SNAPSHOT KOP SURAT
-        // ════════════════════════════════════════════
-        try {
-            KopSuratRapor::snapshotSemester($semester->id);
-            SemesterAuditLog::log($semester, 'kop_surat', 'snapshot', 1, [], $userId);
-            $logDetails[] = 'Kop surat di-arsip';
-        } catch (\Throwable $e) {
-            SemesterAuditLog::log($semester, 'kop_surat', 'snapshot', 0, ['error' => $e->getMessage()], $userId);
-            $logDetails[] = 'Kop surat gagal di-arsip';
+        // Dedup lintas proses: tandai 'diproses' di audit log; tolak bila ada
+        // proses sebelumnya (30 menit terakhir) yang belum selesai.
+        $diprosesAt = SemesterAuditLog::where('semester_id', $semester->id)
+            ->where('tipe', 'tutup')->where('aksi', 'diproses')->max('created_at');
+        $selesaiAt = SemesterAuditLog::where('semester_id', $semester->id)
+            ->where('tipe', 'tutup')->where('aksi', 'selesai')->max('created_at');
+        if ($diprosesAt && (! $selesaiAt || $diprosesAt > $selesaiAt)
+            && Carbon::parse($diprosesAt)->gt(now()->subMinutes(30))) {
+            return back()->with('error',
+                "Proses tutup semester {$semester->nama} sedang berjalan di latar belakang. "
+                .'Mohon tunggu dan muat ulang halaman beberapa menit lagi.');
         }
 
-        // ════════════════════════════════════════════
-        // STEP 2: AMBIL SEMUA SISWA YANG PERNAH ADA DI SEMESTER INI
-        // Menggunakan semester_siswa (historical), BUKAN siswas (current state).
-        // Ini memastikan siswa yang pindah/mutasi/lulus di tengah semester
-        // tetap memiliki track record yang di-lock.
-        // ════════════════════════════════════════════
-        $semesterSiswaRecords = SemesterSiswa::where('semester_id', $semester->id)
-            ->with('siswa')
-            ->get();
+        // Pipeline snapshot (R2, jurnal, munaqosyah, riwayat, hafalan) sangat
+        // berat untuk ratusan siswa — jalankan di latar belakang via queue agar
+        // request admin tidak kena batas waktu proxy (gateway timeout).
+        SemesterAuditLog::log($semester, 'tutup', 'diproses', 0, [], $userId);
+        ProsesTutupSemesterJob::dispatch($semester->id, $userId);
 
-        // Jika semester_siswa kosong, fallback ke siswa aktif (backward compat)
-        if ($semesterSiswaRecords->isEmpty()) {
-            $aktifSiswas = Siswa::where('status', 'aktif')->get();
-            foreach ($aktifSiswas as $siswa) {
-                SemesterSiswa::firstOrCreate(
-                    ['semester_id' => $semester->id, 'siswa_id' => $siswa->id],
-                    ['kelas_id' => $siswa->kelas_tartil_id, 'kelas_reguler_id' => $siswa->kelas_reguler_id]
-                );
-            }
-            $semesterSiswaRecords = SemesterSiswa::where('semester_id', $semester->id)
-                ->with('siswa')
-                ->get();
-        }
-
-        // ════════════════════════════════════════════
-        // STEP 3: SNAPSHOT REKAP R2 AKHIR — lock nilai rapor
-        // ════════════════════════════════════════════
-        $rekapCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-            $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-            if (! $kelasId) {
-                continue;
-            }
-            $kelas = Kelas::find($kelasId);
-            if (! $kelas) {
-                continue;
-            }
-
-            try {
-                RekapR2Akhir::calculateAndSave($siswa, $semester, $kelas);
-                $rekapCount++;
-            } catch (\Throwable $e) {
-                // Skip siswa yang gagal
-            }
-        }
-        SemesterAuditLog::log($semester, 'r2', 'snapshot', $rekapCount, [], $userId);
-        $logDetails[] = "R2 {$rekapCount} siswa di-lock";
-
-        // ════════════════════════════════════════════
-        // STEP 4: SNAPSHOT JURNAL HARIAN — lock track record mengaji
-        // ════════════════════════════════════════════
-        $jurnalCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-            $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-            if (! $kelasId) {
-                continue;
-            }
-            $kelas = Kelas::find($kelasId);
-            if (! $kelas) {
-                continue;
-            }
-
-            try {
-                RekapJurnalSemester::snapshot($siswa, $semester, $kelas);
-                $jurnalCount++;
-            } catch (\Throwable $e) {
-                // Skip
-            }
-        }
-        SemesterAuditLog::log($semester, 'jurnal', 'snapshot', $jurnalCount, [], $userId);
-        $logDetails[] = "Jurnal {$jurnalCount} siswa di-lock";
-
-        // ════════════════════════════════════════════
-        // STEP 5: SNAPSHOT MUNAQOSYAH — lock ujian & nilai
-        // ════════════════════════════════════════════
-        $munaqosyahCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-
-            try {
-                RekapMunaqosyahSemester::snapshot($siswa, $semester);
-                $munaqosyahCount++;
-            } catch (\Throwable $e) {
-                // Skip
-            }
-        }
-        SemesterAuditLog::log($semester, 'munaqosyah', 'snapshot', $munaqosyahCount, [], $userId);
-        $logDetails[] = "Munaqosyah {$munaqosyahCount} siswa di-lock";
-
-        // ════════════════════════════════════════════
-        // STEP 6: SNAPSHOT RIWAYAT KELAS — lock perpindahan & kenaikan
-        // ════════════════════════════════════════════
-        $riwayatCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-
-            try {
-                RekapRiwayatSemester::snapshot($siswa, $semester);
-                $riwayatCount++;
-            } catch (\Throwable $e) {
-                // Skip
-            }
-        }
-        SemesterAuditLog::log($semester, 'riwayat', 'snapshot', $riwayatCount, [], $userId);
-        $logDetails[] = "Riwayat {$riwayatCount} siswa di-lock";
-
-        // ════════════════════════════════════════════
-        // STEP 7: SNAPSHOT HAFALAN — lock hafalan siswa kelas tartil
-        // ════════════════════════════════════════════
-        $tahfidzCount = 0;
-        foreach ($semesterSiswaRecords as $ss) {
-            $siswa = $ss->siswa;
-            if (! $siswa) {
-                continue;
-            }
-            // Snapshot untuk semua siswa yang tercatat di kelas tartil
-            $kelasId = $ss->kelas_id ?? $siswa->kelas_tartil_id;
-            if (! $kelasId) {
-                continue;
-            }
-            $kelas = Kelas::find($kelasId);
-            if (! $kelas) {
-                continue;
-            }
-
-            try {
-                RekapTahfidzSemester::snapshot($siswa, $semester);
-                $tahfidzCount++;
-            } catch (\Throwable $e) {
-                // Skip
-            }
-        }
-        SemesterAuditLog::log($semester, 'tahfidz', 'snapshot', $tahfidzCount, [], $userId);
-        $logDetails[] = "Hafalan {$tahfidzCount} siswa di-lock";
-
-        // ════════════════════════════════════════════
-        // STEP 8: TUTUP SEMESTER
-        // ════════════════════════════════════════════
-        $semester->update(['status' => 'ditutup', 'is_aktif' => false]);
-
-        // Jika semua semester di TA sudah ditutup, tutup TA juga
-        if ($semester->tahun_ajaran) {
-            $allClosed = Semester::where('tahun_ajaran', $semester->tahun_ajaran)
-                ->where('status', '!=', 'ditutup')
-                ->doesntExist();
-            if ($allClosed) {
-                TahunAjaran::where('nama', $semester->tahun_ajaran)->update(['status' => 'ditutup']);
-            }
-        }
-
-        $msg = "Semester {$semester->nama} ditutup. ".implode('. ', $logDetails).'.';
-
-        return back()->with('success', $msg);
+        return back()->with('success',
+            "Proses tutup semester {$semester->nama} dimulai di latar belakang. "
+            .'Snapshot nilai rapor, jurnal, munaqosyah, riwayat, dan hafalan akan terkunci otomatis. '
+            .'Muat ulang halaman ini beberapa menit lagi untuk melihat hasilnya.');
     }
 
     /**
