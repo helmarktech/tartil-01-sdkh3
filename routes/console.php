@@ -12,9 +12,11 @@ Artisan::command('inspire', function () {
 // ════════════════════════════════════════════
 // SCHEDULER
 // ════════════════════════════════════════════
-// Rekap pengisian jurnal harian ke admin setiap pukul 10 pagi
+// Rekap pengisian jurnal harian ke admin setiap pukul 10 pagi WIB
 // (hanya hari aktif Senin-Kamis; command melewati hari nonaktif otomatis).
-Schedule::command('jurnal:pengingat-admin')->dailyAt('10:00');
+// timezone() wajib di-set: timezone aplikasi = UTC, tanpa ini "10:00"
+// berarti 10:00 UTC (17:00 WIB).
+Schedule::command('jurnal:pengingat-admin')->dailyAt('10:00')->timezone('Asia/Jakarta');
 
 // ════════════════════════════════════════════
 // COMMAND: Fix Session — Auto-detect & repair
