@@ -5,64 +5,66 @@
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <title>Rapor Kelas Reguler {{ $kelasReguler->nama }}</title>
 <style>
-@page { margin: 10mm 10mm 30mm 10mm; size: A4 portrait; }
-body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; margin: 0; padding: 0; }
+@page { margin: 20mm 15mm 25mm 15mm; size: A4 portrait; }
+body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; margin: 0; padding: 0; }
 
 /* Kop */
-.kop-table { width: 100%; border-bottom: 2px solid #2c3e50; margin-bottom: 8px; padding-bottom: 6px; }
+.kop-table { width: 100%; border-bottom: 2px solid #2c3e50; margin-bottom: 10px; padding-bottom: 8px; }
 .kop-table td { vertical-align: middle; padding: 0; }
-.kop-logo { width: 60px; height: 60px; object-fit: contain; }
-.kop-logo-box { width: 60px; height: 60px; border: 1px solid #ccc; text-align: center; line-height: 60px; font-size: 9px; color: #999; }
-.kop-title { font-size: 13px; font-weight: 700; color: #2c3e50; text-transform: uppercase; text-align: center; }
-.kop-subtitle { font-size: 10px; color: #555; text-align: center; }
-.kop-school { font-size: 11px; font-weight: 700; color: #2c3e50; text-align: center; margin-top: 2px; }
-.kop-meta { font-size: 8px; color: #777; text-align: center; margin-top: 1px; }
+/* Hanya batas maksimum — dompdf mengabaikan object-fit; width+height
+   sekaligus membuat logo gepeng. Rasio asli gambar tetap terjaga. */
+.kop-logo { max-width: 90px; max-height: 90px; width: auto; height: auto; }
+.kop-logo-box { width: 90px; height: 90px; border: 1px solid #ccc; text-align: center; line-height: 90px; font-size: 10px; color: #999; }
+.kop-title { font-size: 16px; font-weight: 700; color: #2c3e50; text-transform: uppercase; text-align: center; }
+.kop-subtitle { font-size: 12px; color: #555; text-align: center; }
+.kop-school { font-size: 13px; font-weight: 700; color: #2c3e50; text-align: center; margin-top: 2px; }
+.kop-meta { font-size: 10px; color: #777; text-align: center; margin-top: 1px; }
 
 /* Info */
-.info-box { width: 100%; border: 1px solid #ccc; border-radius: 3px; padding: 6px 8px; margin-bottom: 8px; background: #fafafa; }
-.info-box td { font-size: 9px; padding: 1px 4px; vertical-align: top; }
+.info-box { width: 100%; border: 1px solid #ccc; border-radius: 3px; padding: 8px 10px; margin-bottom: 10px; background: #fafafa; }
+.info-box td { font-size: 11px; padding: 2px 6px; vertical-align: top; }
 .info-box .label { font-weight: 600; color: #444; width: 18%; }
 .info-box .value { width: 32%; }
 
 /* Section */
-.section-title { font-size: 10px; font-weight: 700; color: #2c3e50; margin: 8px 0 4px; padding-bottom: 2px; border-bottom: 1px solid #2c3e50; }
+.section-title { font-size: 13px; font-weight: 700; color: #2c3e50; margin: 10px 0 5px; padding-bottom: 3px; border-bottom: 1px solid #2c3e50; }
 
 /* Data Table */
-.data-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-.data-table th { background: #2c3e50; color: #fff; font-size: 8px; font-weight: 600; padding: 3px 5px; border: 1px solid #2c3e50; text-align: left; }
-.data-table td { padding: 3px 5px; font-size: 9px; border: 1px solid #ccc; vertical-align: middle; }
+.data-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.data-table th { background: #2c3e50; color: #fff; font-size: 10px; font-weight: 600; padding: 5px 7px; border: 1px solid #2c3e50; text-align: left; }
+.data-table td { padding: 5px 7px; font-size: 11px; border: 1px solid #ccc; vertical-align: middle; }
 .data-table tr:nth-child(even) td { background: #f9f9f9; }
 .tc { text-align: center; }
 
 /* Badge */
-.badge { display: inline-block; padding: 1px 4px; border-radius: 2px; font-size: 8px; font-weight: 600; }
+.badge { display: inline-block; padding: 2px 6px; border-radius: 2px; font-size: 10px; font-weight: 600; }
 .bb { background: #e8f5e9; color: #2e7d32; }
 .bc { background: #fff8e1; color: #f57f17; }
 .bk { background: #fbe9e7; color: #c62828; }
 
 /* R2 */
-.r2-table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; }
-.r2-table td { text-align: center; padding: 5px 3px; border: 1px solid #ddd; }
-.r2-label { font-size: 7px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
-.r2-value { font-size: 16px; font-weight: 700; }
-.r2-desc { font-size: 7px; color: #999; }
+.r2-table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
+.r2-table td { text-align: center; padding: 7px 4px; border: 1px solid #ddd; }
+.r2-label { font-size: 9px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+.r2-value { font-size: 22px; font-weight: 700; }
+.r2-desc { font-size: 9px; color: #999; }
 
 /* Predikat */
-.predikat { text-align: center; padding: 5px; border: 1px solid #2c3e50; border-radius: 3px; margin: 4px 0 8px; }
-.predikat .pl { font-size: 8px; color: #666; text-transform: uppercase; }
-.predikat .pv { font-size: 12px; font-weight: 700; color: #2c3e50; margin-top: 1px; }
-.keputusan { font-size: 10px; text-align: center; padding: 8px 12px; margin: 8px 0; border: 1.5px solid #44403c; border-radius: 4px; line-height: 1.6; color: #1c1917; background: #fafaf9; display: block; }
+.predikat { text-align: center; padding: 7px; border: 1px solid #2c3e50; border-radius: 3px; margin: 6px 0 10px; }
+.predikat .pl { font-size: 10px; color: #666; text-transform: uppercase; }
+.predikat .pv { font-size: 16px; font-weight: 700; color: #2c3e50; margin-top: 1px; }
+.keputusan { font-size: 12px; text-align: center; padding: 10px 14px; margin: 10px 0; border: 1.5px solid #44403c; border-radius: 4px; line-height: 1.6; color: #1c1917; background: #fafaf9; display: block; }
 .keputusan strong { color: #000; font-weight: 700; }
 
 /* TTD */
 .ttd-spacer { height: 15px; }
 .ttd-table { width: 100%; border-collapse: collapse; }
-.ttd-table td { width: 50%; text-align: center; vertical-align: bottom; font-size: 9px; padding: 0 15px; border: none; }
-.ttd-jabatan { margin-bottom: 30px; line-height: 1.6; }
+.ttd-table td { width: 50%; text-align: center; vertical-align: bottom; font-size: 11px; padding: 0 15px; border: none; }
+.ttd-jabatan { margin-bottom: 80px; line-height: 1.6; }
 .ttd-nama { font-weight: 700; }
-.ttd-nip { font-size: 8px; color: #666; margin-top: 2px; }
+.ttd-nip { font-size: 10px; color: #666; margin-top: 2px; }
 
-.catatan { font-size: 8px; color: #888; font-style: italic; text-align: center; margin-top: 6px; padding: 4px; background: #f5f5f5; border-radius: 2px; }
+.catatan { font-size: 10px; color: #888; font-style: italic; text-align: center; margin-top: 8px; padding: 5px; background: #f5f5f5; border-radius: 2px; }
 .page-break { page-break-after: always; }
 </style>
 </head>
@@ -78,7 +80,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
 {{-- Kop Surat --}}
 <table class="kop-table">
     <tr>
-        <td style="width: 64px;">
+        <td style="width: 95px;">
             {{-- Selalu base64 data URI: path absolut diubah dompdf menjadi file:// URI yang ditolak Imagick di production --}}
             @if($kop->logo_base64)
             <img src="{{ $kop->logo_base64 }}" class="kop-logo">
@@ -94,7 +96,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
             <div class="kop-meta">{{ $kop->alamat }}{{ $kop->alamat && $kop->telepon ? ' | Telp: ' : '' }}{{ $kop->telepon }}</div>
             @endif
         </td>
-        <td style="width: 64px; text-align: right;">
+        <td style="width: 95px; text-align: right;">
             @if($kop->logo_kanan_base64)
             <img src="{{ $kop->logo_kanan_base64 }}" class="kop-logo">
             @endif
@@ -203,7 +205,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #333; m
     </tbody>
 </table>
 @else
-<div style="font-size: 9px; color: #777; font-style: italic; margin-bottom: 6px;">Belum ada setoran hafal pada semester ini.</div>
+<div style="font-size: 11px; color: #777; font-style: italic; margin-bottom: 6px;">Belum ada setoran hafal pada semester ini.</div>
 @endif
 @endif
 
