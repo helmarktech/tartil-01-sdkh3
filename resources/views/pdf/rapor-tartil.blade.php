@@ -31,7 +31,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 
 /* Data Table */
 .data-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-.data-table th { background: #2c3e50; color: #fff; font-size: 9px; font-weight: 600; padding: 3px 6px; border: 1px solid #2c3e50; text-align: left; }
+.data-table th { background: #2c3e50; color: #fff; font-size: 9px; font-weight: 600; padding: 3px 6px; border: 1px solid #2c3e50; text-align: center; text-transform: uppercase; }
 .data-table td { padding: 3px 6px; font-size: 10px; border: 1px solid #ccc; vertical-align: middle; }
 .data-table tr:nth-child(even) td { background: #f9f9f9; }
 .tc { text-align: center; }
