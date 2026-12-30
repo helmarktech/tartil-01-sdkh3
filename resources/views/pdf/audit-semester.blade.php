@@ -186,8 +186,8 @@
     {{-- SISWA PER KELAS TARTIL --}}
     @if(!empty($rekapData['siswaPerKelasTartil']))
         <h2>&#128156; SISWA PER KELAS TARTIL</h2>
-        @foreach($rekapData['siswaPerKelasTartil'] as $kelasTartilNama => $siswaKelas)
-            <div class="kelas-header">{{ $kelasTartilNama }} &mdash; {{ count($siswaKelas) }} siswa</div>
+        @foreach($rekapData['siswaPerKelasTartil'] as $kelasTartilId => $siswaKelas)
+            <div class="kelas-header">{{ $rekapData['kelasTartilLabels'][$kelasTartilId] ?? '-' }} &mdash; {{ count($siswaKelas) }} siswa</div>
             <table>
                 <thead>
                     <tr>

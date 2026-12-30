@@ -46,6 +46,10 @@ class AuditSemesterTest extends TestCase
             'nama' => 'Ust. Test', 'nip' => 'GT001', 'email' => 'guru@tartil.id',
             'no_hp' => '081000000001', 'jenis_kelamin' => 'L', 'is_aktif' => true,
         ]);
+        $guruKedua = GuruTartil::create([
+            'nama' => 'Ust. Kedua', 'nip' => 'GT002', 'email' => 'guru2@tartil.id',
+            'no_hp' => '081000000002', 'jenis_kelamin' => 'P', 'is_aktif' => true,
+        ]);
         $kelasReguler = KelasReguler::create(['nama' => '1A', 'jenjang' => 1, 'tingkat' => 'A']);
         $kelasA = Kelas::create([
             'nama' => 'BQ 1', 'jenis' => 'BQ 1', 'mata_pelajaran' => 'Tartil',
@@ -57,8 +61,14 @@ class AuditSemesterTest extends TestCase
             'hari' => 'Selasa', 'jam_mulai' => '07:00:00', 'jam_selesai' => '09:00:00',
             'guru_id' => $guru->id, 'status' => 'aktif',
         ]);
+        // Kelas bernama DUPLIKAT dengan guru berbeda (kasus nyata di production)
+        $kelasC = Kelas::create([
+            'nama' => 'BQ 1', 'jenis' => 'BQ 1', 'mata_pelajaran' => 'Tartil',
+            'hari' => 'Rabu', 'jam_mulai' => '07:00:00', 'jam_selesai' => '09:00:00',
+            'guru_id' => $guruKedua->id, 'status' => 'aktif',
+        ]);
 
-        foreach ([['2526001', 'Siswa Satu', $kelasA], ['2526002', 'Siswa Dua', $kelasB]] as [$nis, $nama, $kelas]) {
+        foreach ([['2526001', 'Siswa Satu', $kelasA], ['2526002', 'Siswa Dua', $kelasB], ['2526003', 'Siswa Tiga', $kelasC]] as [$nis, $nama, $kelas]) {
             $siswa = Siswa::create([
                 'nis' => $nis, 'nama' => $nama, 'no_hp' => '081111111111',
                 'password' => bcrypt('password'), 'jenis_kelamin' => 'L',
@@ -94,12 +104,15 @@ class AuditSemesterTest extends TestCase
             ->assertOk()
             ->assertSee('Siswa per Kelas Reguler')
             ->assertSee('Siswa per Kelas Tartil')
-            // Kedua kelas tartil muncul sebagai grup
-            ->assertSee('BQ 1')
+            // Dua kelas bernama sama ("BQ 1") tetap jadi grup TERPISAH,
+            // dibedakan lewat nama guru pengampu pada labelnya
+            ->assertSee('BQ 1 — Ust. Test')
+            ->assertSee('BQ 1 — Ust. Kedua')
             ->assertSee('BQ 2')
             // Kelas reguler tetap tampil
             ->assertSee('1A')
             ->assertSee('Siswa Satu')
-            ->assertSee('Siswa Dua');
+            ->assertSee('Siswa Dua')
+            ->assertSee('Siswa Tiga');
     }
 }

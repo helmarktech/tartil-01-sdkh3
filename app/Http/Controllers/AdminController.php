@@ -2026,8 +2026,9 @@ class AdminController extends Controller
         $sheet5->getStyle('A1')->applyFromArray($styleGreen);
 
         $r = 3;
-        foreach ($rekapData['siswaPerKelasTartil'] ?? [] as $kelasTartilNama => $siswaKelas) {
-            $sheet5->setCellValue("A{$r}", $kelasTartilNama.' - '.count($siswaKelas).' siswa');
+        foreach ($rekapData['siswaPerKelasTartil'] ?? [] as $kelasTartilId => $siswaKelas) {
+            $kelasTartilLabel = $rekapData['kelasTartilLabels'][$kelasTartilId] ?? '-';
+            $sheet5->setCellValue("A{$r}", $kelasTartilLabel.' - '.count($siswaKelas).' siswa');
             $sheet5->getStyle("A{$r}")->applyFromArray(['font' => ['bold' => true, 'size' => 11, 'color' => ['rgb' => '0c8a5f']]]);
             $sheet5->mergeCells("A{$r}:J{$r}");
             $r++;
@@ -2088,6 +2089,13 @@ class AdminController extends Controller
             ->with('siswa')
             ->get();
 
+        // Snapshot riwayat seluruh siswa di semester ini (sekali query, bukan
+        // per siswa) — dipakai untuk atribusi kelas akhir semester.
+        $riwayatBySiswa = RekapRiwayatSemester::where('semester_id', $semester->id)
+            ->with(['kelasTartil.guru', 'kelasReguler'])
+            ->get()
+            ->keyBy('siswa_id');
+
         foreach ($semesterSiswaRecords as $ss) {
             $siswa = $ss->siswa;
             if (! $siswa) {
@@ -2100,13 +2108,15 @@ class AdminController extends Controller
                 ->where('siswa_id', $siswa->id)->first();
             $snapMunaqosyah = RekapMunaqosyahSemester::where('semester_id', $semester->id)
                 ->where('siswa_id', $siswa->id)->first();
-            $snapRiwayat = RekapRiwayatSemester::where('semester_id', $semester->id)
-                ->where('siswa_id', $siswa->id)->first();
+            $snapRiwayat = $riwayatBySiswa->get($siswa->id);
 
             $r2Akhir = $snapR2?->r2_akhir ?? 0;
             $totalHari = $snapJurnal?->total_hari ?? 0;
             $kelasRegulerNama = $snapRiwayat?->kelasReguler?->nama ?? $siswa->kelasReguler?->nama ?? 'Tanpa Kelas Reguler';
             $kelasTartilNama = $snapRiwayat?->kelasTartil?->nama ?? $siswa->kelasTartil?->nama ?? '-';
+            // Kunci pengelompokan kelas tartil WAJIB id kelas — nama kelas bisa
+            // duplikat (misal dua rombel "Bilqolam 2" dengan guru berbeda).
+            $kelasTartilKey = $snapRiwayat?->kelas_tartil_id ?? $siswa->kelas_tartil_id ?? 0;
 
             $item = [
                 'siswa' => $siswa,
@@ -2131,15 +2141,29 @@ class AdminController extends Controller
             }
             $siswaPerKelasReguler[$kelasRegulerNama][] = $item;
 
-            // Kelompokkan per kelas tartil
-            if (! isset($siswaPerKelasTartil[$kelasTartilNama])) {
-                $siswaPerKelasTartil[$kelasTartilNama] = [];
+            // Kelompokkan per kelas tartil (kunci: id kelas)
+            if (! isset($siswaPerKelasTartil[$kelasTartilKey])) {
+                $siswaPerKelasTartil[$kelasTartilKey] = [];
             }
-            $siswaPerKelasTartil[$kelasTartilNama][] = $item;
+            $siswaPerKelasTartil[$kelasTartilKey][] = $item;
 
             $totalR2Akhir += $r2Akhir;
             $totalMengaji += $totalHari;
             $countSiswa++;
+        }
+
+        // Label tampilan per kelas tartil: nama + guru pengampu agar kelas
+        // bernama sama (rombel berbeda) tetap bisa dibedakan.
+        $kelasTartilLabels = [];
+        $kelasTartilModels = Kelas::whereIn('id', array_filter(array_keys($siswaPerKelasTartil)))
+            ->with('guru')
+            ->get()
+            ->keyBy('id');
+        foreach ($siswaPerKelasTartil as $key => $rows) {
+            $kelasModel = $kelasTartilModels->get($key);
+            $kelasTartilLabels[$key] = $kelasModel
+                ? $kelasModel->nama.($kelasModel->guru ? ' — '.$kelasModel->guru->nama : '')
+                : 'Tanpa Kelas Tartil';
         }
 
         // ════════════════════════════════════════════
@@ -2237,6 +2261,7 @@ class AdminController extends Controller
             'siswaList' => $siswaList,
             'siswaPerKelasReguler' => $siswaPerKelasReguler,
             'siswaPerKelasTartil' => $siswaPerKelasTartil,
+            'kelasTartilLabels' => $kelasTartilLabels,
             'munaqosyahList' => $munaqosyahList,
             'penilaianList' => $penilaianList,
         ];

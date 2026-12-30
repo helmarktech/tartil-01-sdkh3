@@ -508,13 +508,13 @@
         </div>
         <div class="audit-detail-body" id="body-siswa-tartil">
             @if(!empty($rekapData['siswaPerKelasTartil']))
-                @foreach($rekapData['siswaPerKelasTartil'] as $kelasTartilNama => $siswaKelas)
+                @foreach($rekapData['siswaPerKelasTartil'] as $kelasTartilId => $siswaKelas)
                     <div class="kelas-card">
-                        <div class="kelas-header" onclick="toggleKelas('{{ md5('tartil-'.$kelasTartilNama) }}')">
-                            <span>{{ $kelasTartilNama }}</span>
+                        <div class="kelas-header" onclick="toggleKelas('{{ md5('tartil-'.$kelasTartilId) }}')">
+                            <span>{{ $rekapData['kelasTartilLabels'][$kelasTartilId] ?? '-' }}</span>
                             <span style="font-size: 11px; background: rgba(255,255,255,0.5); padding: 2px 10px; border-radius: 10px;">{{ count($siswaKelas) }} siswa</span>
                         </div>
-                        <div class="kelas-body" id="kelas-{{ md5('tartil-'.$kelasTartilNama) }}">
+                        <div class="kelas-body" id="kelas-{{ md5('tartil-'.$kelasTartilId) }}">
                             <div class="table-responsive">
                                 <table class="table-tartil" style="font-size: 12px;">
                                     <thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas Reguler</th><th>R2 Harian (info)</th><th>R2 Penilaian</th><th>Nilai Rapor</th><th>Mengaji</th><th>B/C/K</th><th>Munaqosyah</th></tr></thead>
