@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Kelas;
 use App\Models\KopSuratRapor;
+use App\Models\PenilaianRaporInternal;
 use App\Models\RekapJurnalSemester;
 use App\Models\RekapMunaqosyahSemester;
 use App\Models\RekapR2Akhir;
@@ -184,6 +185,16 @@ class TutupSemesterService
 
         // ═══ STEP 8: TUTUP SEMESTER ═══
         $semester->update(['status' => 'ditutup', 'is_aktif' => false]);
+
+        // Penilaian rapor semester ini juga ikut diselesaikan agar tidak ada
+        // dua penilaian 'aktif' sekaligus saat semester baru dibuat nanti.
+        $penilaianSelesai = PenilaianRaporInternal::where('semester_id', $semester->id)
+            ->where('status', 'aktif')
+            ->update(['status' => 'selesai']);
+        if ($penilaianSelesai > 0) {
+            SemesterAuditLog::log($semester, 'penilaian', 'selesai', $penilaianSelesai, [], $userId);
+            $logDetails[] = "Penilaian rapor diselesaikan ({$penilaianSelesai})";
+        }
 
         // Jika semua semester di TA sudah ditutup, tutup TA juga
         if ($semester->tahun_ajaran) {

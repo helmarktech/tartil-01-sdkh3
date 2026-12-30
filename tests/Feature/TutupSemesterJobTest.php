@@ -7,6 +7,7 @@ use App\Models\GuruTartil;
 use App\Models\JurnalHarian;
 use App\Models\Kelas;
 use App\Models\KelasReguler;
+use App\Models\PenilaianRaporInternal;
 use App\Models\RekapJurnalSemester;
 use App\Models\RekapR2Akhir;
 use App\Models\Semester;
@@ -17,6 +18,7 @@ use App\Models\TahunAjaran;
 use App\Models\User;
 use App\Services\TutupSemesterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 class TutupSemesterJobTest extends TestCase
@@ -109,6 +111,44 @@ class TutupSemesterJobTest extends TestCase
         $this->assertDatabaseMissing('semester_audit_logs', [
             'semester_id' => $this->semester->id, 'tipe' => 'tutup', 'aksi' => 'selesai',
         ]);
+    }
+
+    public function test_tutup_semester_menyelesaikan_status_penilaian(): void
+    {
+        $penilaian = PenilaianRaporInternal::create([
+            'nama' => 'Penilaian Ganjil', 'semester_id' => $this->semester->id, 'status' => 'aktif',
+        ]);
+
+        (new ProsesTutupSemesterJob($this->semester->id, $this->admin->id))
+            ->handle(app(TutupSemesterService::class));
+
+        // Penilaian semester yang ditutup ikut diselesaikan
+        $this->assertSame('selesai', $penilaian->fresh()->status);
+        $this->assertDatabaseHas('semester_audit_logs', [
+            'semester_id' => $this->semester->id, 'tipe' => 'penilaian', 'aksi' => 'selesai',
+        ]);
+    }
+
+    public function test_command_sync_status_penilaian_semester_ditutup(): void
+    {
+        // Penilaian tidak konsisten (warisan): status aktif di semester ditutup
+        $semesterDitutup = Semester::create([
+            'tahun_ajaran' => '2025/2026', 'jenis' => 'ganjil',
+            'tanggal_mulai' => '2025-07-01', 'tanggal_selesai' => '2025-12-20',
+            'is_aktif' => false, 'status' => 'ditutup',
+        ]);
+        $penilaianLama = PenilaianRaporInternal::create([
+            'nama' => 'Penilaian Lama', 'semester_id' => $semesterDitutup->id, 'status' => 'aktif',
+        ]);
+        $penilaianBerjalan = PenilaianRaporInternal::create([
+            'nama' => 'Penilaian Berjalan', 'semester_id' => $this->semester->id, 'status' => 'aktif',
+        ]);
+
+        Artisan::call('penilaian:sync-status-semester');
+
+        // Yang semester ditutup diperbaiki; yang berjalan tidak tersentuh
+        $this->assertSame('selesai', $penilaianLama->fresh()->status);
+        $this->assertSame('aktif', $penilaianBerjalan->fresh()->status);
     }
 
     public function test_job_idempoten_dan_mengunci_r2(): void

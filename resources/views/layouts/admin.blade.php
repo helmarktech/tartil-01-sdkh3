@@ -17,6 +17,11 @@
     <meta name="apple-mobile-web-app-title" content="TartilPro">
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link href="{{ asset('css/tartil.css') }}" rel="stylesheet">
+    <style>
+    /* Tabel lebar (mis. rekap nilai dengan kolom Keterangan) boleh di-scroll
+       horizontal di SEMUA ukuran layar, bukan hanya ponsel. */
+    .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    </style>
     @stack('styles')
 
     {{-- Mobile Responsive Overrides --}}

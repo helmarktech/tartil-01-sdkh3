@@ -158,6 +158,7 @@ class SystemSetupController extends Controller
             'schedule:run',
             'r2:precalculate',
             'ta:fix-2026-2027',
+            'penilaian:sync-status-semester',
         ];
 
         // Security: hanya allow command tertentu
