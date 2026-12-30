@@ -61,33 +61,41 @@
         </div>
     </div>
 
-    {{-- Kelas History Timeline --}}
+    {{-- Riwayat Kelas Terpadu (tartil, reguler, kenaikan) — tanggal aksi perpindahan --}}
     <div class="tr-section-header">
         <div class="tr-section-icon">&#128260;</div>
-        <h3 class="tr-section-title">Riwayat Perpindahan Kelas</h3>
+        <h3 class="tr-section-title">Riwayat Kelas</h3>
     </div>
 
-    @if(count($kelasHistory) > 0)
+    @if(count($riwayatKelas) > 0)
     <div class="tr-timeline">
-        @foreach($kelasHistory as $h)
+        @foreach($riwayatKelas as $h)
         <div class="tr-timeline-item">
             <div class="tr-timeline-dot"></div>
             <div class="card-tartil tr-timeline-card">
                 <div class="tr-timeline-date">
                     {{ $h['tanggal']->locale('id')->isoFormat('dddd, D MMMM YYYY') }}
+                    @if($h['semester'] && $h['semester'] !== '-')
                     <span class="tr-timeline-sem">{{ $h['semester'] }}</span>
+                    @endif
+                    <span class="badge-subject" style="background: {{ $h['jenis'] === 'Tartil' ? '#E9F0E9' : ($h['jenis'] === 'Kenaikan' ? '#d1fae5' : '#e3f2fd') }}; color: {{ $h['jenis'] === 'Tartil' ? '#5A7D5A' : ($h['jenis'] === 'Kenaikan' ? '#065f43' : '#1565c0') }};">{{ $h['jenis'] }}</span>
                 </div>
                 <div class="tr-timeline-route">
-                    <span class="tr-timeline-from">{{ $h['kelas_lama'] }}</span>
+                    @if($h['kelas_lama'] || $h['kelas_baru'])
+                    <span class="tr-timeline-from">{{ $h['kelas_lama'] ?? '-' }}</span>
                     <span class="tr-timeline-arrow">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                     </span>
-                    <span class="tr-timeline-to">{{ $h['kelas_baru'] }}</span>
-                    <span class="badge-subject">Naik Kelas</span>
+                    <span class="tr-timeline-to">{{ $h['kelas_baru'] ?? '-' }}</span>
+                    @endif
                 </div>
                 @if($h['alasan'] && $h['alasan'] !== '-')
                 <div class="tr-timeline-note">
-                    <strong>Alasan:</strong> {{ $h['alasan'] }}
+                    @if($h['jenis'] === 'Reguler')
+                        {{ $h['alasan'] }}
+                    @else
+                        <strong>Alasan:</strong> {{ $h['alasan'] }}
+                    @endif
                 </div>
                 @endif
             </div>
@@ -120,6 +128,9 @@
                 <div>
                     <h4 class="tr-recap-semester">{{ $r['semester']->nama }}</h4>
                     <div class="tr-recap-bulan">{{ $r['bulan_count'] }} bulan aktif</div>
+                    <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+                        Kelas: <strong>{{ $r['kelas_tartil'] ?? '-' }}</strong> · {{ $r['kelas_reguler'] ?? '-' }}
+                    </div>
                 </div>
                 <div class="tr-recap-score" style="background: {{ $rataBg }}; color: {{ $rataColor }};">
                     {{ $rata }}%

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\HafalanTahfidz;
 use App\Models\MunaqosyahPendaftaran;
+use App\Models\PenilaianRaporInternal;
+use App\Models\PenilaianRaporNilai;
 use App\Models\PerpindahanKelas;
 use App\Models\RekapJurnalSemester;
 use App\Models\RekapMunaqosyahSemester;
@@ -185,37 +187,52 @@ class SiswaDashboardController extends Controller
     {
         $siswa = auth('siswa')->user();
 
-        // Ambil SEMUA semester yang sudah ditutup
-        $semesters = Semester::where('status', 'ditutup')
-            ->orderBy('tanggal_mulai', 'desc')
-            ->get();
+        $semesters = Semester::orderBy('tanggal_mulai', 'desc')->get();
 
         $raporList = [];
         foreach ($semesters as $sem) {
-            // Data rapor HANYA dari rekap_r2_akhirs (data terkunci saat tutup semester)
-            // TIDAK ADA perhitungan ulang — murni data yang di-lock
-            $rekap = RekapR2Akhir::where('semester_id', $sem->id)
-                ->where('siswa_id', $siswa->id)
-                ->first();
+            $berjalan = $sem->is_aktif && $sem->status !== 'ditutup';
 
-            $r2H = $rekap?->r2_harian ?? 0;
-            $r2P = $rekap?->r2_penilaian ?? 0;
-            $r2A = $rekap?->r2_akhir ?? 0;
+            if ($berjalan) {
+                // Semester berjalan: nilai live dari Penilaian Internal (belum
+                // terkunci); rapor tetap murni rata-rata indikator.
+                $penilaian = PenilaianRaporInternal::where('semester_id', $sem->id)
+                    ->where('status', 'aktif')
+                    ->first();
+                if (! $penilaian) {
+                    continue;
+                }
 
-            // Predikat
-            $predikat = match (true) {
-                $r2A >= 85 => 'A — Sangat Baik',
-                $r2A >= 70 => 'B — Baik',
-                $r2A >= 60 => 'C — Cukup',
-                default => 'D — Perlu Bimbingan',
-            };
+                $rata = PenilaianRaporNilai::where('penilaian_id', $penilaian->id)
+                    ->where('siswa_id', $siswa->id)
+                    ->whereNotNull('nilai')
+                    ->avg('nilai');
+                $r2P = $rata !== null ? (int) round($rata) : null;
+                $r2H = JurnalSiswaService::r2Harian($siswa->id, $sem);
+                $r2A = $r2P;
+            } else {
+                // Semester ditutup: HANYA dari rekap_r2_akhirs (data terkunci
+                // saat tutup semester) — tidak ada perhitungan ulang.
+                $rekap = RekapR2Akhir::where('semester_id', $sem->id)
+                    ->where('siswa_id', $siswa->id)
+                    ->first();
+                if (! $rekap) {
+                    continue;
+                }
+                $r2H = $rekap->r2_harian;
+                $r2P = $rekap->r2_penilaian;
+                $r2A = $rekap->r2_akhir;
+            }
 
+            // Predikat resmi (sama dengan rapor PDF) + kelulusan KKM 80
             $raporList[] = [
                 'semester' => $sem,
                 'r2_harian' => $r2H,
                 'r2_penilaian' => $r2P,
                 'r2_akhir' => $r2A,
-                'predikat' => $predikat,
+                'predikat' => PenilaianRaporNilai::predikat($r2A),
+                'lulus' => $r2A !== null ? ($r2A >= PenilaianRaporInternalController::KKM) : null,
+                'berjalan' => $berjalan,
             ];
         }
 

@@ -161,20 +161,27 @@ class PerpindahanTartilController extends Controller
                 'approved_at' => now(),
             ]);
 
-            // Update kelas tartil siswa
+            // Update kelas tartil siswa + tanggal masuk kelas baru (tanggal AKSI
+            // perpindahan — acuan track record & target mutasi, bukan tanggal
+            // aktivasi semester/TA).
             Siswa::where('id', $perpindahan->siswa_id)->update([
                 'kelas_tartil_id' => $perpindahan->kelas_baru_id,
+                'tanggal_masuk_kelas_tartil' => $perpindahan->approved_at ?? now(),
             ]);
 
             // Update snapshot semester_kelas
             $semesterAktif = Semester::aktif()->first();
             if ($semesterAktif) {
-                // Decrement kelas lama
+                // Decrement kelas lama (dihitung di PHP — kompatibel lintas driver)
                 if ($perpindahan->kelas_lama_id) {
+                    $jumlahLama = (int) (\DB::table('semester_kelas')
+                        ->where('semester_id', $semesterAktif->id)
+                        ->where('kelas_id', $perpindahan->kelas_lama_id)
+                        ->value('jumlah_siswa') ?? 0);
                     \DB::table('semester_kelas')
                         ->where('semester_id', $semesterAktif->id)
                         ->where('kelas_id', $perpindahan->kelas_lama_id)
-                        ->update(['jumlah_siswa' => \DB::raw('GREATEST(jumlah_siswa - 1, 0)'), 'updated_at' => now()]);
+                        ->update(['jumlah_siswa' => max(0, $jumlahLama - 1), 'updated_at' => now()]);
                 }
                 // Increment kelas baru
                 \DB::table('semester_kelas')
@@ -226,6 +233,7 @@ class PerpindahanTartilController extends Controller
                 ]);
                 Siswa::where('id', $p->siswa_id)->update([
                     'kelas_tartil_id' => $p->kelas_baru_id,
+                    'tanggal_masuk_kelas_tartil' => $p->approved_at ?? now(),
                 ]);
             });
             $count++;
@@ -480,7 +488,10 @@ class PerpindahanTartilController extends Controller
             'approved_by' => auth()->id(),
             'approved_at' => now(),
         ]);
-        $perpindahan->siswa->update(['kelas_tartil_id' => $perpindahan->kelas_baru_id]);
+        $perpindahan->siswa->update([
+            'kelas_tartil_id' => $perpindahan->kelas_baru_id,
+            'tanggal_masuk_kelas_tartil' => $perpindahan->approved_at ?? now(),
+        ]);
 
         return back()->with('success', 'Perpindahan disetujui.');
     }

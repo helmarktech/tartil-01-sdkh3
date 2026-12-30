@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Kelas;
+use App\Models\KenaikanKelasReguler;
 use App\Models\PerpindahanKelas;
+use App\Models\RiwayatMutasi;
 use App\Models\Semester;
+use App\Models\SemesterSiswa;
 use App\Models\Siswa;
 use App\Services\JurnalSiswaService;
 use Illuminate\Http\Request;
@@ -99,13 +102,29 @@ class TrackRecordController extends Controller
             }
         }
 
-        // Perpindahan kelas tartil yang sudah disetujui
+        // Perpindahan kelas tartil yang sudah disetujui (urut tanggal naik untuk timeline)
         $perpindahans = PerpindahanKelas::where('siswa_id', $siswa->id)
             ->where('jenis', 'tartil')
             ->where('status', 'disetujui')
             ->with('semester', 'kelasLama', 'kelasBaru')
-            ->orderBy('created_at', 'desc')
+            ->orderBy('created_at', 'asc')
             ->get();
+
+        // ── Timeline kelas tartil berdasarkan TANGGAL AKSI perpindahan ──
+        // (bukan tanggal aktivasi semester/TA). Kelas awal = kelas_lama dari
+        // perpindahan pertama, atau kelas saat ini bila belum ada perpindahan.
+        $kelasAwal = $perpindahans->first()?->kelasLama?->nama ?? $siswa->kelasTartil?->nama;
+        $kelasTartilPada = function ($tanggal) use ($perpindahans, $kelasAwal) {
+            $kelas = $kelasAwal;
+            foreach ($perpindahans as $p) {
+                if ($p->created_at->gt($tanggal)) {
+                    break;
+                }
+                $kelas = $p->kelasBaru?->nama ?? $kelas;
+            }
+
+            return $kelas;
+        };
 
         // Rekap jurnal per semester — via SSOT (JurnalSiswaService):
         // 1 tanggal = 1 hari, hanya hari efektif & non-libur.
@@ -124,6 +143,12 @@ class TrackRecordController extends Controller
                 // agar konsisten dengan dashboard siswa dan R2 Harian
                 $rataRata = JurnalSiswaService::r2Harian($siswa->id, $semester);
 
+                // Atribusi kelas pada semester ini: tartil dari timeline aksi
+                // perpindahan; reguler dari snapshot semester (rekaman per semester).
+                $snap = SemesterSiswa::where('semester_id', $semester->id)
+                    ->where('siswa_id', $siswa->id)
+                    ->first();
+
                 $rekapPerSemester[] = [
                     'semester' => $semester,
                     'bulan_count' => $ringkasan['jurnal']
@@ -135,25 +160,53 @@ class TrackRecordController extends Controller
                     'count_c' => $totalC,
                     'count_k' => $totalK,
                     'rata_rata' => $rataRata,
+                    'kelas_tartil' => $kelasTartilPada($semester->tanggal_mulai),
+                    'kelas_reguler' => $snap?->kelasReguler?->nama ?? $siswa->kelasReguler?->nama ?? '-',
                 ];
             }
         }
 
-        // Kelas tartil history dari perpindahan kelas
-        $kelasHistory = [];
+        // ── Riwayat kelas terpadu (tartil + reguler + kenaikan), tanggal AKSI ──
+        $riwayatKelas = [];
         foreach ($perpindahans as $p) {
-            $kelasHistory[] = [
-                'tanggal' => $p->created_at,
+            $riwayatKelas[] = [
+                'tanggal' => $p->approved_at ?? $p->created_at,
+                'jenis' => 'Tartil',
                 'kelas_lama' => $p->kelasLama?->nama ?? '-',
                 'kelas_baru' => $p->kelasBaru?->nama ?? '-',
                 'semester' => $p->semester?->nama ?? '-',
                 'alasan' => $p->alasan ?? '-',
             ];
         }
+        foreach (KenaikanKelasReguler::where('siswa_id', $siswa->id)
+            ->with(['kelasLama', 'kelasBaru', 'semester'])->get() as $kn) {
+            $riwayatKelas[] = [
+                'tanggal' => $kn->approved_at ?? $kn->created_at,
+                'jenis' => 'Kenaikan',
+                'kelas_lama' => $kn->kelasLama?->nama ?? '-',
+                'kelas_baru' => $kn->kelasBaru?->nama ?? '-',
+                'semester' => $kn->semester?->nama ?? ($kn->tahun_ajaran ?? '-'),
+                'alasan' => $kn->keterangan ?? ($kn->kategori ?? '-'),
+            ];
+        }
+        foreach (RiwayatMutasi::where('mutasi_type', Siswa::class)
+            ->where('mutasi_id', $siswa->id)
+            ->where('jenis', 'pindah_kelas_reguler')
+            ->get() as $m) {
+            $riwayatKelas[] = [
+                'tanggal' => $m->tanggal_mutasi ?? $m->created_at,
+                'jenis' => 'Reguler',
+                'kelas_lama' => null,
+                'kelas_baru' => null,
+                'semester' => '-',
+                'alasan' => $m->keterangan ?? '-',
+            ];
+        }
+        usort($riwayatKelas, fn ($a, $b) => $b['tanggal'] <=> $a['tanggal']);
 
         return view('track-record.detail', [
             'siswa' => $siswa,
-            'kelasHistory' => $kelasHistory,
+            'riwayatKelas' => $riwayatKelas,
             'rekapPerSemester' => $rekapPerSemester,
             'role' => $role,
         ]);

@@ -12,7 +12,7 @@
         </div>
         <div>
             <h1 class="siswa-page-title">Rapor Saya</h1>
-            <p class="siswa-page-subtitle">Unduh rapor hasil belajar per semester yang telah ditutup</p>
+            <p class="siswa-page-subtitle">Hasil belajar per semester — termasuk semester yang sedang berjalan</p>
         </div>
     </div>
 
@@ -22,13 +22,15 @@
         @foreach($raporList as $r)
         <div class="sr-card">
             {{-- Badge Semester --}}
-            <div class="sr-card-badge">{{ $r['semester']->tahun_ajaran }} {{ ucfirst($r['semester']->jenis) }}</div>
+            <div class="sr-card-badge" style="{{ ($r['berjalan'] ?? false) ? 'background: #0c8a5f;' : '' }}">
+                {{ $r['semester']->tahun_ajaran }} {{ ucfirst($r['semester']->jenis) }}{{ ($r['berjalan'] ?? false) ? ' · BERJALAN' : '' }}
+            </div>
 
-            {{-- Info Grid — Data murni dari rekap terkunci --}}
+            {{-- Info Grid --}}
             <div class="sr-grid" style="grid-template-columns: repeat(3, 1fr);">
                 <div class="sr-stat">
-                    <div class="sr-stat-num {{ $r['r2_akhir'] >= 70 ? 'good' : ($r['r2_akhir'] >= 60 ? 'mid' : 'low') }}">
-                        {{ $r['r2_akhir'] }}
+                    <div class="sr-stat-num {{ $r['r2_akhir'] !== null && $r['r2_akhir'] >= 80 ? 'good' : ($r['r2_akhir'] !== null && $r['r2_akhir'] >= 60 ? 'mid' : 'low') }}">
+                        {{ $r['r2_akhir'] ?? '—' }}
                     </div>
                     <div class="sr-stat-label">Nilai Rapor</div>
                 </div>
@@ -37,21 +39,32 @@
                     <div class="sr-stat-label">R2 Harian (info)</div>
                 </div>
                 <div class="sr-stat">
-                    <div class="sr-stat-num">{{ $r['r2_penilaian'] }}</div>
+                    <div class="sr-stat-num">{{ $r['r2_penilaian'] ?? '—' }}</div>
                     <div class="sr-stat-label">R2 Penilaian</div>
                 </div>
             </div>
 
-            {{-- Predikat --}}
-            <div class="sr-predikat {{ match(true) { $r['r2_akhir'] >= 85 => 'a', $r['r2_akhir'] >= 70 => 'b', $r['r2_akhir'] >= 60 => 'c', default => 'd' } }}">
+            {{-- Predikat + Kelulusan (KKM 80) --}}
+            <div class="sr-predikat {{ match($r['predikat']) { 'ISTIMEWA', 'SANGAT BAIK' => 'a', 'BAIK' => 'b', 'CUKUP BAIK' => 'c', default => 'd' } }}">
                 {{ $r['predikat'] }}
             </div>
+            @if($r['lulus'] !== null)
+            <div style="text-align: center; margin-bottom: 14px;">
+                <span style="font-size: 11px; font-weight: 700; padding: 3px 12px; border-radius: 999px; background: {{ $r['lulus'] ? '#E9F0E9' : '#ffebee' }}; color: {{ $r['lulus'] ? '#5A7D5A' : '#A85A52' }};">
+                    {{ $r['lulus'] ? 'LULUS (KKM 80)' : 'TIDAK LULUS (KKM 80)' }}
+                </span>
+            </div>
+            @endif
 
-            {{-- Lihat & Download Rapor --}}
+            {{-- Lihat & Download Rapor (hanya semester ditutup) --}}
+            @if(!($r['berjalan'] ?? false))
             <a href="{{ route('siswa.rapor', ['semester_id' => $r['semester']->id]) }}" class="sr-download" target="_blank" rel="noopener">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 Lihat Rapor PDF
             </a>
+            @else
+            <div style="text-align: center; font-size: 12px; color: var(--ink-muted, #78716c);">Semester sedang berjalan — nilai masih dapat berubah sampai semester ditutup.</div>
+            @endif
         </div>
         @endforeach
     </div>
@@ -59,7 +72,7 @@
     <div class="sr-empty">
         <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         <h3>Belum Ada Rapor</h3>
-        <p>Rapor akan tersedia setelah semester ditutup oleh admin.<br>Semester yang sedang berlangsung belum dapat diunduh.</p>
+        <p>Rapor akan tersedia setelah ada penilaian rapor yang diisi guru.</p>
     </div>
     @endif
 
