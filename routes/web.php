@@ -117,6 +117,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     // List Kelas Tartil (dedicated view under Kelas Tartil menu)
     Route::get('/kelas-tartil', fn () => redirect()->route('admin.kelas.index'))->name('kelastartil.index');
 
+    // Perpindahan Guru (penempatan guru per kelas tartil & reguler)
+    Route::get('/perpindahan-guru', [AdminController::class, 'perpindahanGuruIndex'])->name('perpindahan-guru.index');
+    Route::post('/perpindahan-guru', [AdminController::class, 'perpindahanGuruUpdate'])->name('perpindahan-guru.update');
+
     // Kelas Reguler (static routes first to avoid parameter conflict)
     Route::get('/kelas-reguler/daftar', [AdminController::class, 'kelasRegulerIndex'])->name('kelas-reguler.daftar');
     Route::post('/kelas-reguler/daftar', [AdminController::class, 'kelasRegulerStore'])->name('kelas-reguler.store');

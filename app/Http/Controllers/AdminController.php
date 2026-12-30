@@ -271,7 +271,7 @@ class AdminController extends Controller
     // ============ KELAS MANAGEMENT ============
     public function kelasIndex()
     {
-        $kelas = Kelas::with('guru')
+        $kelas = Kelas::with(['guru', 'guruLama'])
             ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
             ->orderBy('nama')
             ->paginate(20);
@@ -419,6 +419,16 @@ class AdminController extends Controller
         Semester::where('is_aktif', true)->update(['is_aktif' => false, 'status' => 'nonaktif']);
         $semester->update(['is_aktif' => true, 'status' => 'aktif']);
 
+        // === TANDAI GURU LAMA: guru pengampu semester sebelumnya ===
+        // Disalin dari guru saat ini SEBELUM ada perubahan penempatan untuk
+        // semester baru, agar perbandingan guru lama ↔ guru baru mudah terlihat.
+        Kelas::where('status', 'aktif')->get()->each(
+            fn ($k) => $k->update(['guru_lama_id' => $k->guru_id])
+        );
+        KelasReguler::where('is_aktif', true)->get()->each(
+            fn ($k) => $k->update(['guru_lama_id' => $k->guru_pengampu_id])
+        );
+
         // === SNAPSHOT DATA KE SEMESTER YANG DIAKTIFKAN ===
         // Hapus snapshot lama untuk semester ini agar tidak duplikat
         SemesterKelas::where('semester_id', $semester->id)->delete();
@@ -465,6 +475,73 @@ class AdminController extends Controller
         $count = app(TutupSemesterService::class)->refreshSnapshot($semester);
 
         return back()->with('success', 'Snapshot '.$semester->nama.' di-refresh. Kelas: '.$count['kelas'].', Siswa: '.$count['siswa'].'.');
+    }
+
+    // ============ PERPINDAHAN GURU (penempatan guru per kelas) ============
+    /**
+     * Halaman penempatan guru: tiap kelas tartil & reguler menampilkan
+     * "guru lama" (pengampu semester sebelumnya, otomatis ditandai saat
+     * aktivasi semester) di samping pilihan guru baru.
+     */
+    public function perpindahanGuruIndex()
+    {
+        $urutanJenis = ['BQ 1', 'BQ 2', 'BQ 3', 'BQ 4', 'Tartil', 'Tahfidz'];
+
+        $kelasTartil = Kelas::where('status', 'aktif')
+            ->with(['guru', 'guruLama'])
+            ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
+            ->orderBy('nama')
+            ->get()
+            ->sortBy(fn ($k) => array_search($k->jenis, $urutanJenis) !== false ? array_search($k->jenis, $urutanJenis) : 99)
+            ->values();
+
+        $kelasReguler = KelasReguler::where('is_aktif', true)
+            ->with(['guruPengampu', 'guruLama'])
+            ->withCount(['siswas' => fn ($q) => $q->where('status', 'aktif')])
+            ->orderBy('jenjang')->orderBy('tingkat')
+            ->get();
+
+        $guruTartilList = Guru::where('is_aktif', true)->orderBy('nama')->get();
+        $guruRegulerList = GuruReguler::where('is_aktif', true)->orderBy('nama')->get();
+
+        return view('admin.perpindahan-guru.index', compact(
+            'kelasTartil', 'kelasReguler', 'guruTartilList', 'guruRegulerList'
+        ));
+    }
+
+    public function perpindahanGuruUpdate(Request $request)
+    {
+        $validated = $request->validate([
+            'guru_tartil' => 'nullable|array',
+            'guru_tartil.*' => 'nullable|exists:guru_tartils,id',
+            'guru_reguler' => 'nullable|array',
+            'guru_reguler.*' => 'nullable|exists:guru_regulers,id',
+        ]);
+
+        // guru_lama TIDAK diubah di sini — ia adalah penanda guru semester
+        // sebelumnya dan hanya diperbarui otomatis saat aktivasi semester.
+        $berubahTartil = 0;
+        foreach (($validated['guru_tartil'] ?? []) as $kelasId => $guruId) {
+            $kelas = Kelas::find($kelasId);
+            $guruId = $guruId !== null && $guruId !== '' ? (int) $guruId : null;
+            if ($kelas && $kelas->guru_id != $guruId) {
+                $kelas->update(['guru_id' => $guruId]);
+                $berubahTartil++;
+            }
+        }
+
+        $berubahReguler = 0;
+        foreach (($validated['guru_reguler'] ?? []) as $kelasId => $guruId) {
+            $kelas = KelasReguler::find($kelasId);
+            $guruId = $guruId !== null && $guruId !== '' ? (int) $guruId : null;
+            if ($kelas && $kelas->guru_pengampu_id != $guruId) {
+                $kelas->update(['guru_pengampu_id' => $guruId]);
+                $berubahReguler++;
+            }
+        }
+
+        return redirect()->route('admin.perpindahan-guru.index')
+            ->with('success', "Penempatan guru diperbarui: {$berubahTartil} kelas tartil, {$berubahReguler} kelas reguler berubah.");
     }
 
     // ============ MUNAQOSYAH: APPROVAL PENDAFTARAN ============

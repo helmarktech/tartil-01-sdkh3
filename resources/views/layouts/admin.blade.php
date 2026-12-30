@@ -157,7 +157,8 @@
                 $kelasTartilOpen = $isKelasTartil
                     || $isPindahTartil
                     || $isRekapKelasTartil
-                    || $isPengaturanKelas;
+                    || $isPengaturanKelas
+                    || str_contains($p, 'admin/perpindahan-guru');
 
                 // ====== DATA GURU GROUP ======
                 $dataGuruOpen = str_contains($p, 'admin/guru-reguler')
@@ -245,6 +246,7 @@
                             <a href="{{ route('admin.kelas.index') }}" class="nav-subitem {{ $isKelasTartil ? 'active' : '' }}">Kelas Tartil</a>
                             <a href="{{ route('admin.pengaturan-kelas.index') }}" class="nav-subitem {{ $isPengaturanKelas ? 'active' : '' }}">Pengaturan Indikator</a>
                             <a href="{{ route('admin.perpindahan-tartil.admin') }}" class="nav-subitem {{ $isPindahTartil ? 'active' : '' }}">Pindah Tartil</a>
+                            <a href="{{ route('admin.perpindahan-guru.index') }}" class="nav-subitem {{ str_contains($p, 'admin/perpindahan-guru') ? 'active' : '' }}">Perpindahan Guru</a>
                             <a href="{{ route('admin.rekap-kelas-tartil') }}" class="nav-subitem {{ $isRekapKelasTartil ? 'active' : '' }}">Rekap Kelas Tartil</a>
                         </div>
                     </div>

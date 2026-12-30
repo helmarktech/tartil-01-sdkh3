@@ -14,7 +14,7 @@ class Kelas extends Model
 
     protected $fillable = [
         'nama', 'jenis', 'mata_pelajaran', 'deskripsi',
-        'guru_id', 'status', 'tanggal_dibuat', 'tanggal_dimulai',
+        'guru_id', 'guru_lama_id', 'status', 'tanggal_dibuat', 'tanggal_dimulai',
         'tampil_capaian_hafalan',
     ];
 
@@ -27,6 +27,14 @@ class Kelas extends Model
     public function guru()
     {
         return $this->belongsTo(Guru::class);
+    }
+
+    /**
+     * Guru pengampu pada semester sebelumnya (dicatat saat aktivasi semester).
+     */
+    public function guruLama()
+    {
+        return $this->belongsTo(Guru::class, 'guru_lama_id');
     }
 
     public function siswas()

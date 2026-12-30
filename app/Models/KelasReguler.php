@@ -10,7 +10,9 @@ class KelasReguler extends Model
     use SoftDeletes;
 
     protected $table = 'kelas_regulers';
-    protected $fillable = ['nama', 'jenjang', 'tingkat', 'guru_pengampu_id', 'keterangan', 'is_aktif'];
+
+    protected $fillable = ['nama', 'jenjang', 'tingkat', 'guru_pengampu_id', 'guru_lama_id', 'keterangan', 'is_aktif'];
+
     protected $casts = ['is_aktif' => 'boolean'];
 
     public function siswas()
@@ -21,6 +23,14 @@ class KelasReguler extends Model
     public function guruPengampu()
     {
         return $this->belongsTo(GuruReguler::class, 'guru_pengampu_id');
+    }
+
+    /**
+     * Guru pengampu pada semester sebelumnya (dicatat saat aktivasi semester).
+     */
+    public function guruLama()
+    {
+        return $this->belongsTo(GuruReguler::class, 'guru_lama_id');
     }
 
     // Proteksi: cek apakah kelas masih punya siswa aktif sebelum soft delete

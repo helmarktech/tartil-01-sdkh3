@@ -38,7 +38,12 @@
                             <div class="student-avatar" style="width: 28px; height: 28px; font-size: 11px;">
                                 {{ substr($k->guru->nama ?? '-', 0, 2) }}
                             </div>
-                            <span>{{ $k->guru->nama ?? '-' }}</span>
+                            <div>
+                                <span>{{ $k->guru->nama ?? '-' }}</span>
+                                @if($k->guruLama)
+                                <div style="font-size: 10px; color: var(--text-muted);">Lama: {{ $k->guruLama->nama }}</div>
+                                @endif
+                            </div>
                         </div>
                     </td>
                     <td>
