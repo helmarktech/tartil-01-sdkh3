@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <title>Rapor Kelas Reguler {{ $kelasReguler->nama }}</title>
 <style>
-@page { margin: 20mm 15mm 25mm 15mm; size: A4 portrait; }
+@page { margin: 12mm 15mm 20mm 15mm; size: A4 portrait; }
 body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; margin: 0; padding: 0; }
 
 /* Kop */
@@ -21,18 +21,18 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 .kop-meta { font-size: 10px; color: #777; text-align: center; margin-top: 1px; }
 
 /* Info */
-.info-box { width: 100%; border: 1px solid #ccc; border-radius: 3px; padding: 8px 10px; margin-bottom: 10px; background: #fafafa; }
-.info-box td { font-size: 11px; padding: 2px 6px; vertical-align: top; }
+.info-box { width: 100%; border: 1px solid #ccc; border-radius: 3px; padding: 6px 10px; margin-bottom: 8px; background: #fafafa; }
+.info-box td { font-size: 11px; padding: 1px 6px; vertical-align: top; }
 .info-box .label { font-weight: 600; color: #444; width: 18%; }
 .info-box .value { width: 32%; }
 
 /* Section */
-.section-title { font-size: 13px; font-weight: 700; color: #2c3e50; margin: 10px 0 5px; padding-bottom: 3px; border-bottom: 1px solid #2c3e50; }
+.section-title { font-size: 13px; font-weight: 700; color: #2c3e50; margin: 8px 0 4px; padding-bottom: 3px; border-bottom: 1px solid #2c3e50; }
 
 /* Data Table */
 .data-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-.data-table th { background: #2c3e50; color: #fff; font-size: 10px; font-weight: 600; padding: 5px 7px; border: 1px solid #2c3e50; text-align: left; }
-.data-table td { padding: 5px 7px; font-size: 11px; border: 1px solid #ccc; vertical-align: middle; }
+.data-table th { background: #2c3e50; color: #fff; font-size: 9px; font-weight: 600; padding: 3px 6px; border: 1px solid #2c3e50; text-align: left; }
+.data-table td { padding: 3px 6px; font-size: 10px; border: 1px solid #ccc; vertical-align: middle; }
 .data-table tr:nth-child(even) td { background: #f9f9f9; }
 .tc { text-align: center; }
 
@@ -44,16 +44,16 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #333; 
 
 /* R2 */
 .r2-table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
-.r2-table td { text-align: center; padding: 7px 4px; border: 1px solid #ddd; }
+.r2-table td { text-align: center; padding: 5px 4px; border: 1px solid #ddd; }
 .r2-label { font-size: 9px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
 .r2-value { font-size: 22px; font-weight: 700; }
 .r2-desc { font-size: 9px; color: #999; }
 
 /* Predikat */
-.predikat { text-align: center; padding: 7px; border: 1px solid #2c3e50; border-radius: 3px; margin: 6px 0 10px; }
+.predikat { text-align: center; padding: 5px; border: 1px solid #2c3e50; border-radius: 3px; margin: 4px 0 8px; }
 .predikat .pl { font-size: 10px; color: #666; text-transform: uppercase; }
 .predikat .pv { font-size: 16px; font-weight: 700; color: #2c3e50; margin-top: 1px; }
-.keputusan { font-size: 12px; text-align: center; padding: 10px 14px; margin: 10px 0; border: 1.5px solid #44403c; border-radius: 4px; line-height: 1.6; color: #1c1917; background: #fafaf9; display: block; }
+.keputusan { font-size: 12px; text-align: center; padding: 8px 12px; margin: 8px 0; border: 1.5px solid #44403c; border-radius: 4px; line-height: 1.6; color: #1c1917; background: #fafaf9; display: block; }
 .keputusan strong { color: #000; font-weight: 700; }
 
 /* TTD */
