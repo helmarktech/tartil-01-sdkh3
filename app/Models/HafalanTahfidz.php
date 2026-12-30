@@ -441,19 +441,28 @@ class HafalanTahfidz extends Model
      * - 100% => hafal
      * - >0% => setengah_hafal (atau status terbaru jika baru/setengah)
      * - 0% => null
+     *
+     * KUMULATIF: bila $semesterId diberikan, yang dihitung adalah seluruh
+     * setoran sampai AKHIR semester tersebut (bukan hanya yang berlabel
+     * semester itu) — hafalan selalu dilanjut selama siswa masih aktif.
+     *
      * Return: [{juz: 1, status: 'hafal'|'setengah_hafal'|'baru'|null, kualitas, surat, tanggal}, ...]
      */
     public static function progressJuz(int $siswaId, ?int $semesterId = null): array
     {
-        $filter = $semesterId !== null
-            ? fn ($q) => $q->where('semester_id', $semesterId)
+        $batasTanggal = $semesterId !== null
+            ? Semester::whereKey($semesterId)->value('tanggal_selesai')
+            : null;
+
+        $filter = $batasTanggal !== null
+            ? fn ($q) => $q->where('tanggal_hafalan', '<=', $batasTanggal)
             : null;
 
         $persentaseMap = self::hitungPersentaseSemuaJuz($siswaId, $filter);
 
         $hafalanQuery = self::where('siswa_id', $siswaId);
-        if ($semesterId) {
-            $hafalanQuery->where('semester_id', $semesterId);
+        if ($batasTanggal) {
+            $hafalanQuery->where('tanggal_hafalan', '<=', $batasTanggal);
         }
         $hafalanByJuz = $hafalanQuery->with('surat')
             ->orderBy('tanggal_hafalan', 'desc')

@@ -453,7 +453,7 @@ Semua langkah snapshot di `TutupSemesterService` mencatat kegagalan (jumlah + pe
 - Tersedia untuk **semua jenis kelas tartil** (BQ 1, BQ 2, BQ 3, BQ 4, Tartil, Tahfidz), bukan hanya kelas berjenis Tahfidz.
 - Persentase hafalan dihitung berdasarkan mapping `juz_surats` (total ayat per juz).
 - Hafalan dengan status `hafal` atau `murajaah` dihitung sebagai ayat yang sudah dikuasai.
-- Perhitungan kumulatif menggunakan `tanggal_hafalan <= tanggal_selesai semester`, sehingga hafalan semester/TA lalu tetap masuk di semester berikutnya.
+- Perhitungan kumulatif menggunakan `tanggal_hafalan <= tanggal_selesai semester`, sehingga hafalan semester/TA lalu tetap masuk di semester berikutnya. Aturan ini berlaku untuk SEMUA tampilan progress — termasuk `HafalanTahfidz::progressJuz` (dashboard & halaman hafalan siswa): jangan memfilter `semester_id` secara ketat untuk progress, karena hafalan selalu dilanjut selama siswa aktif.
 - Rekap admin per semester membedakan:
   - Total siswa di kelas tartil.
   - Siswa yang sudah hafal juz tertentu (punya setoran `hafal`).

@@ -184,6 +184,25 @@ class TahfidzKumulatifTest extends TestCase
         $this->assertEquals(1, HafalanTahfidz::totalJuzHafalSampaiSemester($this->siswa->id, $this->semesterBaru));
     }
 
+    public function test_progress_juz_dashboard_bersifat_kumulatif_antar_semester(): void
+    {
+        // Setoran di semester lama (sudah ditutup) + setoran baru di semester berjalan
+        $this->buatHafalan(1, $this->suratJuz1, 1, 7, $this->semesterLama, '2024-09-15');
+        $this->buatHafalan(30, $this->suratJuz30, 1, 3, $this->semesterBaru, '2025-08-10');
+
+        // Progress pada semester BARU: setoran semester lama tetap terhitung
+        // (hafalan selalu dilanjut selama siswa aktif, tidak direset per semester)
+        $progressBaru = collect(HafalanTahfidz::progressJuz($this->siswa->id, $this->semesterBaru->id));
+        $this->assertSame('hafal', $progressBaru->firstWhere('juz', 1)['status']);
+        $this->assertSame('setengah_hafal', $progressBaru->firstWhere('juz', 30)['status']);
+        $this->assertSame(1, $progressBaru->where('status', 'hafal')->count());
+
+        // Progress pada semester LAMA: tidak melihat setoran semester baru
+        $progressLama = collect(HafalanTahfidz::progressJuz($this->siswa->id, $this->semesterLama->id));
+        $this->assertSame('hafal', $progressLama->firstWhere('juz', 1)['status']);
+        $this->assertNull($progressLama->firstWhere('juz', 30)['status']);
+    }
+
     public function test_rekap_juz_per_kelas_memisahkan_total_sudah_hafal_dan_tuntas(): void
     {
         $this->buatHafalan(1, $this->suratJuz1, 1, 7, $this->semesterLama, '2024-09-15');

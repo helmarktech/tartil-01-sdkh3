@@ -105,10 +105,12 @@ class SiswaDashboardController extends Controller
         if ($semesterId && $siswa->kelas_tartil_id) {
             $tahfidzProgress = HafalanTahfidz::progressJuz($siswa->id, $semesterId);
             $tahfidzTotalJuz = collect($tahfidzProgress)->where('status', 'hafal')->count();
-            // Cari juz aktif: yang terbaru dengan status != hafal
+            // Cari juz aktif: setoran terbaru dengan status != hafal.
+            // Kumulatif sampai akhir semester terpilih (hafalan dilanjut
+            // antar semester selama siswa aktif).
             $aktifEntry = HafalanTahfidz::where('siswa_id', $siswa->id)
-                ->where('semester_id', $semesterId)
                 ->where('status', '!=', 'hafal')
+                ->when($semester?->tanggal_selesai, fn ($q) => $q->where('tanggal_hafalan', '<=', $semester->tanggal_selesai))
                 ->orderBy('tanggal_hafalan', 'desc')
                 ->first();
             $tahfidzJuzAktif = $aktifEntry ? ['juz' => $aktifEntry->juz, 'status' => $aktifEntry->status, 'surat' => $aktifEntry->surat?->nama_latin ?? '-'] : null;
